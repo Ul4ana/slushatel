@@ -430,3 +430,19 @@
   .wake-orb { transform: scale(0.94); }
   #wake .motes { display: none; }
 }
+/* Птица вместо эмодзи в дыхательном круге */
+#wake .wake-bird {
+  width: 74px;
+  height: 74px;
+  border-radius: 18px;
+  display: block;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+}
+#wake .wake-glyph { display: none; }
+
+@media (max-width: 380px) {
+  #wake .wake-bird { width: 66px; height: 66px; border-radius: 16px; }
+}
+@media (max-height: 620px) {
+  #wake .wake-bird { width: 58px; height: 58px; border-radius: 14px; }
+}
