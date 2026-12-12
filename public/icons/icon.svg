@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Слушатель — птица на ветке">
+  <title>Слушатель</title>
+  <rect width="512" height="512" fill="#5A6A57"/>
+  <g fill="none" stroke="#DCD8CC" stroke-width="7" stroke-linecap="round">
+    <circle cx="256" cy="250" r="206"/>
+  </g>
+  <g fill="#DCD8CC">
+    <path d="M96 378C168 358 246 330 306 306C356 286 396 272 428 264" fill="none" stroke="#DCD8CC" stroke-width="7" stroke-linecap="round"/>
+    <path d="M330 296C344 272 356 250 366 226" fill="none" stroke="#DCD8CC" stroke-width="5" stroke-linecap="round"/>
+    <path d="M366 226C372 208 386 196 396 198C394 216 382 228 366 226Z"/>
+    <path d="M344 258C344 238 352 222 362 220C366 238 358 254 344 258Z"/>
+    <path d="M428 264C444 254 462 254 470 262C458 274 440 274 428 264Z"/>
+    <path d="M372 316C388 306 406 308 414 318C400 328 382 326 372 316Z"/>
+    <path d="M306 306C316 292 332 286 342 290C336 304 320 310 306 306Z"/>
+    <path d="M226 330C202 352 172 380 146 402L156 408C182 388 212 362 236 344Z"/>
+    <path d="M240 346C222 374 202 402 186 428L196 428C212 402 232 374 250 354Z"/>
+    <path d="M310 150C306 130 292 118 274 120C254 122 242 140 242 162C242 182 234 200 226 218C212 248 202 278 204 304C206 330 220 348 244 354C270 360 298 350 314 328C330 306 336 276 334 248C332 220 324 194 316 176C312 166 310 158 310 150Z"/>
+    <path d="M312 146L344 156L312 166C310 158 310 152 312 146Z"/>
+  </g>
+  <g fill="none" stroke="#5A6A57" stroke-width="3.5" stroke-linecap="round">
+    <path d="M236 250C262 262 292 260 316 246"/>
+    <path d="M232 268C256 282 288 282 312 268"/>
+    <path d="M236 288C258 300 286 300 306 288"/>
+    <path d="M248 310C266 318 288 316 302 306"/>
+  </g>
+  <circle cx="288" cy="146" r="4.5" fill="#5A6A57"/>
+  <g fill="none" stroke="#DCD8CC" stroke-width="4" stroke-linecap="round">
+    <path d="M268 352L262 372"/><path d="M290 348L286 366"/>
+    <path d="M254 372L272 372"/><path d="M278 366L296 366"/>
+  </g>
+</svg>
