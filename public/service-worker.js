@@ -1,9 +1,9 @@
 /* =========================================
    SERVICE WORKER «Слушатель»
-   Оболочка приложения отдаётся из кэша мгновенно,
-   поэтому экран пробуждения всегда наш, а не Render.
+   Оболочка отдаётся из кэша мгновенно,
+   поэтому экран пробуждения всегда наш.
    ========================================= */
-const CACHE_NAME = 'slushatel-v3';
+const CACHE_NAME = 'slushatel-v4';
 const OFFLINE_URL = '/offline.html';
 
 const SHELL = [
@@ -18,7 +18,9 @@ const SHELL = [
   '/js/avatar.js',
   '/js/listener.js',
   '/js/chat.js',
-  '/manifest.json'
+  '/manifest.json',
+  '/icons/icon.svg',
+  '/icons/icon-maskable.svg'
 ];
 
 self.addEventListener('install', (event) => {
@@ -37,15 +39,14 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Никогда не кэшируем здоровье сервера и API
-const NO_CACHE = /\/api\/|\/socket\.io\/|\/peerjs\//;
+const NO_CACHE = /\/api\/|\/socket\.io\/|\/peerjs\/|\/tools\//;
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // внешние шрифты/CDN — мимо
+  if (url.origin !== self.location.origin) return;
 
   if (NO_CACHE.test(url.pathname)) {
     event.respondWith(
@@ -57,7 +58,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Навигация: сначала оболочка из кэша, обновление в фоне
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
@@ -65,13 +65,12 @@ self.addEventListener('fetch', (event) => {
       const network = fetch(req)
         .then((res) => { if (res && res.ok) cache.put('/index.html', res.clone()); return res; })
         .catch(() => null);
-      if (cached) { network.catch(() => {}); return cached; }
+      if (cached) return cached;
       return (await network) || (await cache.match(OFFLINE_URL)) || new Response('Оффлайн', { status: 503 });
     })());
     return;
   }
 
-  // Статика: stale-while-revalidate
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(req);
