@@ -1199,3 +1199,58 @@ input:focus, select:focus {
     width: 360px;
   }
 }
+/* =========================================
+   19. ПТИЦА-ЛОГОТИП ВНУТРИ ИНТЕРФЕЙСА
+   ========================================= */
+.auth-bird {
+  display: block;
+  width: 108px;
+  height: 108px;
+  margin: 0 auto 20px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  animation: birdIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.header-bird {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.install-icon-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.splash-bird {
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 24px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  animation: splashPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes birdIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.header-left { gap: 10px; }
+.header-left .app-title-small { margin-left: 0; }
+
+@media (max-width: 400px) {
+  .header-bird { display: none; }
+  .auth-bird { width: 92px; height: 92px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-bird, .splash-bird { animation: none; }
+}
