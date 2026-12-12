@@ -1,11 +1,15 @@
 {
   "name": "slushatel-pwa",
-  "version": "1.0.0",
-  "description": "Анонимная peer-to-peer платформа психологической поддержки",
+  "version": "1.1.0",
+  "description": "Анонимная peer-to-peer платформа психологической поддержки подростков",
   "main": "server.js",
+  "private": true,
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node --watch server.js",
+    "doctor": "node scripts/doctor.js",
+    "setup": "npm install && npm run doctor",
+    "live": "node scripts/doctor.js --live"
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
@@ -13,11 +17,12 @@
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^6.9.14",
     "peer": "^1.0.2",
     "socket.io": "^4.7.2",
     "sqlite3": "^5.1.6"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=18.17.0"
   }
 }
