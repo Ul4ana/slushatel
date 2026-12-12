@@ -17,7 +17,6 @@
   <title>Слушатель — пространство, где тебя услышат</title>
   <link rel="manifest" href="/manifest.json">
 
-  <!-- ИКОНКИ: птица на ветке -->
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
@@ -41,71 +40,48 @@
 </head>
 <body>
 
-  <!-- ===== ЭКРАН ПРОБУЖДЕНИЯ ===== -->
+  <!-- ЭКРАН ПРОБУЖДЕНИЯ -->
   <div id="wake" data-state="probing" role="status" aria-live="polite">
     <div class="wake-bg" aria-hidden="true">
-      <span class="aurora a1"></span>
-      <span class="aurora a2"></span>
-      <span class="aurora a3"></span>
-      <span class="motes"></span>
-      <span class="grain"></span>
+      <span class="aurora a1"></span><span class="aurora a2"></span><span class="aurora a3"></span>
+      <span class="motes"></span><span class="grain"></span>
     </div>
-
     <button id="wake-sound" class="wake-sound" type="button" aria-pressed="false" aria-label="Звук дыхания">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M11 5 6 9H3v6h3l5 4z"/>
-        <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
-        <path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+        <path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
         <line class="off-slash" x1="3" y1="21" x2="21" y2="3"/>
       </svg>
       <span>Звук выкл</span>
     </button>
-
     <div class="wake-card">
       <div class="wake-orb-wrap">
         <svg class="wake-ring" viewBox="0 0 120 120" aria-hidden="true">
-          <defs>
-            <linearGradient id="wakeGrad" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#5E6E5E"/>
-              <stop offset="55%" stop-color="#A8BCA8"/>
-              <stop offset="100%" stop-color="#D9D3CC"/>
-            </linearGradient>
-          </defs>
-          <circle class="track" cx="60" cy="60" r="54"/>
-          <circle class="bar" cx="60" cy="60" r="54"/>
+          <defs><linearGradient id="wakeGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#5E6E5E"/><stop offset="55%" stop-color="#A8BCA8"/><stop offset="100%" stop-color="#D9D3CC"/>
+          </linearGradient></defs>
+          <circle class="track" cx="60" cy="60" r="54"/><circle class="bar" cx="60" cy="60" r="54"/>
         </svg>
         <div class="wake-orb"><img class="wake-bird" src="/icons/icon.svg" alt="" aria-hidden="true"></div>
       </div>
-
       <span class="wake-phase">Вдох · 4</span>
-
       <p class="wake-eyebrow">Слушатель</p>
       <h1 class="wake-title">Пробуждаем пространство</h1>
       <p class="wake-lead">Сервер засыпает, когда никто не пишет. Сейчас он проснётся — обычно это меньше минуты. Пока — подыши вместе с кругом.</p>
-
       <div class="wake-meter"><div class="wake-meter-fill"></div></div>
       <div class="wake-meta">
-        <span id="wake-elapsed">0 с</span>
-        <span class="dot" aria-hidden="true"></span>
-        <span id="wake-status">устанавливаем связь</span>
+        <span id="wake-elapsed">0 с</span><span class="dot" aria-hidden="true"></span><span id="wake-status">устанавливаем связь</span>
       </div>
-
       <p class="wake-phrase">Ты не один. Здесь тебя услышат.</p>
-
       <div class="wake-actions">
         <button id="wake-retry" class="wake-btn ghost" type="button">Проверить снова</button>
         <a id="wake-call" class="wake-btn danger" href="tel:88002000122">📞 8-800-2000-122</a>
         <button id="wake-enter" class="wake-btn solid" type="button">Войти</button>
       </div>
-
-      <p class="wake-foot">
-        Бесплатно, круглосуточно, анонимно. Экстренные службы — <b>112</b>.
-        «Слушатель» не заменяет помощь психолога или врача.
-      </p>
+      <p class="wake-foot">Бесплатно, круглосуточно, анонимно. Экстренные службы — <b>112</b>. «Слушатель» не заменяет помощь психолога или врача.</p>
     </div>
   </div>
 
-  <!-- ===== SPLASH ===== -->
+  <!-- SPLASH -->
   <div id="splash-screen">
     <div class="splash-content">
       <img class="splash-bird" src="/icons/icon.svg" alt="">
@@ -136,16 +112,13 @@
       <button id="drawer-close-btn" class="drawer-close-btn" aria-label="Закрыть меню">
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
-
       <div class="drawer-profile">
         <div id="drawer-avatar" class="avatar-medium"></div>
         <h3 id="drawer-nick" class="drawer-nick">Никнейм</h3>
         <p id="drawer-date" class="drawer-date">С нами с ...</p>
         <span id="drawer-badge" class="drawer-badge hidden">Слушатель ✓</span>
       </div>
-
       <div class="drawer-divider"></div>
-
       <nav class="drawer-nav">
         <button class="drawer-item" data-modal="profile">
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -168,12 +141,10 @@
           <span>О проекте</span>
         </button>
       </nav>
-
-      <div class="drawer-footer">
-        <p>Сделано с заботой. © 2026 Слушатель</p>
-      </div>
+      <div class="drawer-footer"><p>Сделано с заботой. © 2026 Слушатель</p></div>
     </aside>
 
+    <!-- АВТОРИЗАЦИЯ -->
     <section id="auth-screen" class="screen active">
       <div class="auth-container">
         <img class="auth-bird" src="/icons/icon.svg" alt="Слушатель">
@@ -181,7 +152,7 @@
         <p class="subtitle">Пространство, где тебя услышат</p>
 
         <form id="login-form">
-          <input type="text" id="login-nick" placeholder="Никнейм" required autocomplete="username">
+          <input type="text" id="login-nick" placeholder="Никнейм или почта" required autocomplete="username">
           <input type="password" id="login-pass" placeholder="Пароль" required autocomplete="current-password">
           <button type="submit" class="btn-primary">Войти</button>
         </form>
@@ -190,6 +161,8 @@
 
         <form id="register-form" class="hidden">
           <input type="text" id="reg-nick" placeholder="Никнейм (3-20 символов)" required maxlength="20" autocomplete="username">
+          <input type="email" id="reg-email" placeholder="Почта для подтверждения" required maxlength="254" autocomplete="email" inputmode="email">
+          <p class="field-note">Почта нужна только для подтверждения. Другие пользователи её не увидят.</p>
           <input type="number" id="reg-age" placeholder="Возраст (11-19)" min="11" max="19" required>
           <select id="reg-gender" required>
             <option value="" disabled selected>Выберите пол</option>
@@ -197,7 +170,7 @@
             <option value="Женский">Женский</option>
             <option value="Не указывать">Не указывать</option>
           </select>
-          <input type="password" id="reg-pass" placeholder="Пароль" required autocomplete="new-password">
+          <input type="password" id="reg-pass" placeholder="Пароль (от 6 символов)" required minlength="6" autocomplete="new-password">
 
           <div id="avatar-selector">
             <h3>Выберите аватар</h3>
@@ -215,11 +188,8 @@
               <label class="slider-label" for="avatar-bg">Цвет фона</label>
               <input type="range" id="avatar-bg" min="0" max="4" step="1" value="0">
               <div class="color-preview-dots">
-                <span style="background:#D9D3CC"></span>
-                <span style="background:#B6ADA5"></span>
-                <span style="background:#7B7167"></span>
-                <span style="background:#5E6E5E"></span>
-                <span style="background:#8B9A8B"></span>
+                <span style="background:#D9D3CC"></span><span style="background:#B6ADA5"></span>
+                <span style="background:#7B7167"></span><span style="background:#5E6E5E"></span><span style="background:#8B9A8B"></span>
               </div>
             </div>
             <div id="avatar-preview" class="avatar-preview"></div>
@@ -230,12 +200,47 @@
       </div>
     </section>
 
+    <!-- ПОДТВЕРЖДЕНИЕ ПОЧТЫ -->
+    <section id="verify-screen" class="screen hidden">
+      <div class="verify-wrap">
+        <div class="card verify-card">
+          <div class="verify-icon" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 7 9 6 9-6"/>
+            </svg>
+          </div>
+          <h2>Проверь почту</h2>
+          <p class="verify-lead">Мы отправили письмо с кодом на<br><b id="verify-email-label">—</b></p>
+          <p class="verify-hint" id="verify-hint">Проверь входящие и папку «Спам».</p>
+
+          <div class="code-row" role="group" aria-label="Код из шести цифр">
+            <input class="code-cell" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Цифра 1">
+            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 2">
+            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 3">
+            <span class="code-gap" aria-hidden="true"></span>
+            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 4">
+            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 5">
+            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 6">
+          </div>
+
+          <p class="verify-life" id="verify-life">Код действует ещё 15:00</p>
+          <p class="verify-error hidden" id="verify-error" role="alert"></p>
+          <p class="verify-dev hidden" id="verify-dev"></p>
+
+          <button type="button" id="verify-submit" class="btn-primary">Подтвердить</button>
+          <button type="button" id="verify-resend" class="btn-secondary">Отправить код ещё раз</button>
+          <button type="button" id="verify-back" class="btn-text center-btn">← Изменить почту</button>
+
+          <p class="verify-foot">Никому не сообщай этот код. Мы никогда не спрашиваем его в чате.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ГЛАВНЫЙ ЭКРАН -->
     <section id="main-screen" class="screen hidden">
       <header class="main-header">
         <div class="header-left">
-          <button id="drawer-toggle" class="hamburger-btn" aria-label="Открыть меню">
-            <span></span><span></span><span></span>
-          </button>
+          <button id="drawer-toggle" class="hamburger-btn" aria-label="Открыть меню"><span></span><span></span><span></span></button>
           <img class="header-bird" src="/icons/icon.svg" alt="">
           <span class="app-title-small">Слушатель</span>
         </div>
@@ -261,9 +266,7 @@
           <h2>Мне нужно выговориться</h2>
           <div class="filters">
             <select id="pref-gender">
-              <option value="Любой">Любой пол</option>
-              <option value="Мужской">Мужской</option>
-              <option value="Женский">Женский</option>
+              <option value="Любой">Любой пол</option><option value="Мужской">Мужской</option><option value="Женский">Женский</option>
             </select>
             <div class="age-range">
               <label>Возраст собеседника</label>
@@ -301,13 +304,8 @@
       </div>
     </section>
 
-    <section id="course-screen" class="screen hidden">
-      <div id="course-content" class="card course-slide"></div>
-    </section>
-
-    <section id="test-screen" class="screen hidden">
-      <div id="test-content" class="card"></div>
-    </section>
+    <section id="course-screen" class="screen hidden"><div id="course-content" class="card course-slide"></div></section>
+    <section id="test-screen" class="screen hidden"><div id="test-content" class="card"></div></section>
 
     <section id="chat-screen" class="screen hidden">
       <header class="chat-header">
@@ -342,9 +340,7 @@
           <input type="text" id="prof-nick" placeholder="Никнейм" required>
           <input type="number" id="prof-age" placeholder="Возраст" min="11" max="19" required>
           <select id="prof-gender" required>
-            <option value="Мужской">Мужской</option>
-            <option value="Женский">Женский</option>
-            <option value="Не указывать">Не указывать</option>
+            <option value="Мужской">Мужской</option><option value="Женский">Женский</option><option value="Не указывать">Не указывать</option>
           </select>
           <button type="submit" class="btn-primary">Сохранить</button>
         </form>
