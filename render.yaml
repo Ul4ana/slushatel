@@ -1,0 +1,31 @@
+# Автоматическая настройка хостинга Render.
+# Render → New → Blueprint → подключить репозиторий → он прочитает этот файл сам.
+services:
+  - type: web
+    name: slushatel
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20.11.1
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      # Render подставляет RENDER_EXTERNAL_URL сам — сервер не уснёт.
+      # PUBLIC_URL нужен только как запасной адрес, впиши его в панели Render.
+      - key: PUBLIC_URL
+        sync: false
+
+    # Бесплатный тариф хранит базу в оперативном диске: при пересборке она обнуляется.
+    # Когда перейдёшь на платный тариф — раскомментируй, и база станет постоянной.
+    # disk:
+    #   name: slushatel-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
