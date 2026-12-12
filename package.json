@@ -26,4 +26,4 @@
     "node": ">=18.17.0"
   }
 }
-    "mail-test": "node scripts/mail-test.js",
+"mail-test": "node scripts/mail-test.js",
