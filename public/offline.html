@@ -1,1 +1,100 @@
-
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Нет соединения — Слушатель</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: linear-gradient(135deg, #F4F1EC 0%, #E8E4DE 100%);
+      color: #2C2C2C;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .offline-container {
+      max-width: 400px;
+    }
+    .offline-icon {
+      font-size: 80px;
+      margin-bottom: 24px;
+      animation: float 3s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+    h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 32px;
+      font-weight: 500;
+      margin-bottom: 16px;
+      color: #5E6E5E;
+    }
+    p {
+      font-size: 16px;
+      line-height: 1.6;
+      color: #5A5A5A;
+      margin-bottom: 32px;
+    }
+    .sos-block {
+      background: white;
+      border-radius: 24px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 16px rgba(94, 110, 94, 0.08);
+    }
+    .sos-block strong {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 8px;
+      color: #5E6E5E;
+    }
+    .sos-phone {
+      display: inline-block;
+      font-size: 24px;
+      font-weight: 600;
+      color: #5E6E5E;
+      text-decoration: none;
+      margin-top: 8px;
+      padding: 12px 24px;
+      background: #F4F1EC;
+      border-radius: 9999px;
+      transition: transform 0.2s;
+    }
+    .sos-phone:hover { transform: scale(1.05); }
+    button {
+      background: #5E6E5E;
+      color: white;
+      border: none;
+      padding: 16px 32px;
+      border-radius: 9999px;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    button:hover { transform: translateY(-2px); }
+  </style>
+</head>
+<body>
+  <div class="offline-container">
+    <div class="offline-icon">📡</div>
+    <h1>Нет соединения</h1>
+    <p>Похоже, ты сейчас оффлайн. Не волнуйся — приложение откроется, как только появится интернет.</p>
+    
+    <div class="sos-block">
+      <strong>Если тебе сейчас тяжело</strong>
+      <p style="margin: 8px 0 0; font-size: 14px;">Позвони на линию помощи — бесплатно, анонимно, круглосуточно</p>
+      <a href="tel:88002000122" class="sos-phone">📞 8-800-2000-122</a>
+    </div>
+    
+    <button onclick="window.location.reload()">Попробовать снова</button>
+  </div>
+</body>
+</html>
