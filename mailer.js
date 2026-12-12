@@ -1,13 +1,15 @@
 /* =========================================
    ПОЧТА «Слушатель»
-   Три способа доставки, выбирается автоматически:
-   1. Brevo API   — работает на бесплатном Render
-   2. Resend API  — тоже HTTPS
-   3. SMTP        — для локальной разработки
+   Порядок выбора провайдера:
+   1. NotiSend  — российский, работает на Render бесплатно
+   2. Brevo     — если когда-нибудь появится доступ
+   3. Resend
+   4. SMTP      — для локальной разработки
    ========================================= */
 
 const MAIL_FROM = process.env.MAIL_FROM || '';
 const FROM_NAME = process.env.MAIL_FROM_NAME || 'Слушатель';
+const NOTISEND = process.env.NOTISEND_API_KEY || '';
 const BREVO = process.env.BREVO_API_KEY || '';
 const RESEND = process.env.RESEND_API_KEY || '';
 const SMTP_HOST = process.env.SMTP_HOST || '';
@@ -15,6 +17,12 @@ const SMTP_USER = process.env.SMTP_USER || '';
 const SMTP_PASS = process.env.SMTP_PASS || '';
 const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
 const IS_PROD = process.env.NODE_ENV === 'production';
+
+// Основной и резервный адреса NotiSend (резерв — если основной недоступен)
+const NOTISEND_HOSTS = [
+  'https://api.notisend.ru/v1',
+  'https://api-reserve.msndr.net/v1'
+];
 
 let transporter = null;
 if (SMTP_HOST && SMTP_USER && SMTP_PASS) {
@@ -32,10 +40,21 @@ if (SMTP_HOST && SMTP_USER && SMTP_PASS) {
 }
 
 function provider() {
+  if (NOTISEND) return 'notisend';
   if (BREVO) return 'brevo';
   if (RESEND) return 'resend';
   if (transporter) return 'smtp';
   return 'none';
+}
+
+function providerLabel(p) {
+  return {
+    notisend: 'NotiSend (Россия)',
+    brevo: 'Brevo',
+    resend: 'Resend',
+    smtp: 'SMTP ' + SMTP_HOST,
+    none: 'не настроена'
+  }[p] || p;
 }
 
 function mailStatus() {
@@ -43,15 +62,15 @@ function mailStatus() {
   return {
     ok: p !== 'none',
     provider: p,
+    providerName: providerLabel(p),
     from: MAIL_FROM || null,
     devFallback: !IS_PROD && p === 'none'
   };
 }
 
-/* ---------- письмо ---------- */
+/* ---------- письмо с кодом ---------- */
 function codeEmail(code, minutes) {
-  const digits = String(code).split('');
-  const cells = digits.map(function (d) {
+  const cells = String(code).split('').map(function (d) {
     return '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;'
       + 'background:#F4F1EC;color:#2C2C2C;font-size:30px;font-weight:600;border-radius:14px;'
       + 'font-family:Georgia,serif;">' + d + '</div></td>';
@@ -80,8 +99,7 @@ function codeEmail(code, minutes) {
       </td></tr>
       <tr><td style="padding:8px 28px 28px;text-align:center;">
         <p style="margin:0;font-size:13px;line-height:1.6;color:#5A5A5A;">
-          Код действует <b>${minutes} минут</b>.<br>
-          Никому его не передавай — даже друзьям.
+          Код действует <b>${minutes} минут</b>.<br>Никому его не передавай — даже друзьям.
         </p>
       </td></tr>
     </table>
@@ -105,17 +123,75 @@ function codeEmail(code, minutes) {
   return { html, text };
 }
 
-/* ---------- отправка ---------- */
+/* ---------- helpers ---------- */
 async function withTimeout(promise, ms) {
   let t;
   const guard = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('Таймаут почтового сервиса')), ms); });
   try { return await Promise.race([promise, guard]); } finally { clearTimeout(t); }
 }
 
+function notisendError(status, body) {
+  let detail = '';
+  try {
+    const j = JSON.parse(body);
+    if (j && Array.isArray(j.errors) && j.errors[0]) detail = j.errors[0].detail || '';
+  } catch (e) { /* не JSON */ }
+
+  if (status === 401) return 'NotiSend не принял API-ключ. Проверь NOTISEND_API_KEY.';
+  if (status === 402) return 'На аккаунте NotiSend закончились письма или подписчики. Проверь тариф в кабинете.';
+  if (status === 429) return 'NotiSend просит подождать перед следующей отправкой. ' + detail;
+  if (status === 422 || status === 400) return 'NotiSend отклонил письмо: ' + (detail || 'проверь адрес отправителя');
+  return 'NotiSend ' + status + (detail ? ': ' + detail : '');
+}
+
+async function notisendRequest(path, options) {
+  let lastErr = null;
+  for (const host of NOTISEND_HOSTS) {
+    try {
+      const res = await withTimeout(fetch(host + path, options), 15000);
+      const body = await res.text().catch(() => '');
+      if (res.ok) return { ok: true, body };
+      // 4xx — ошибка аккаунта, резервный адрес не поможет
+      if (res.status >= 400 && res.status < 500) {
+        return { ok: false, error: notisendError(res.status, body) };
+      }
+      lastErr = new Error('NotiSend ' + res.status);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  return { ok: false, error: (lastErr && lastErr.message) || 'NotiSend недоступен' };
+}
+
+/* ---------- отправка ---------- */
 async function sendCode(email, code, minutes) {
   const { html, text } = codeEmail(code, minutes);
   const subject = `${code} — код подтверждения «Слушатель»`;
   const p = provider();
+
+  if (p === 'notisend') {
+    if (!MAIL_FROM) throw new Error('Не задан MAIL_FROM — адрес отправителя');
+    const r = await notisendRequest('/email/messages', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + NOTISEND,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from_email: MAIL_FROM,
+        from_name: FROM_NAME,
+        to: email,
+        subject,
+        text,
+        html,
+        payment: 'subscriber_priority'
+      })
+    });
+    if (!r.ok) throw new Error(r.error);
+    let id = null;
+    try { id = JSON.parse(r.body).id; } catch (e) { /* не JSON */ }
+    return { provider: 'notisend', id };
+  }
 
   if (p === 'brevo') {
     if (!MAIL_FROM) throw new Error('Не задан MAIL_FROM');
@@ -124,8 +200,7 @@ async function sendCode(email, code, minutes) {
       headers: { 'api-key': BREVO, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
         sender: { name: FROM_NAME, email: MAIL_FROM },
-        to: [{ email }],
-        subject, htmlContent: html, textContent: text
+        to: [{ email }], subject, htmlContent: html, textContent: text
       })
     }), 15000);
     if (!res.ok) {
@@ -159,7 +234,6 @@ async function sendCode(email, code, minutes) {
     return { provider: 'smtp' };
   }
 
-  // Почта не настроена
   if (!IS_PROD) {
     console.log('\n========================================');
     console.log('  КОД ПОДТВЕРЖДЕНИЯ (почта не настроена)');
@@ -169,7 +243,18 @@ async function sendCode(email, code, minutes) {
     return { provider: 'console', dev: true };
   }
 
-  throw new Error('Почта не настроена: добавь BREVO_API_KEY и MAIL_FROM в переменные окружения');
+  throw new Error('Почта не настроена: добавь NOTISEND_API_KEY и MAIL_FROM в переменные окружения');
 }
 
-module.exports = { sendCode, mailStatus, provider };
+/* ---------- сколько осталось на тарифе ---------- */
+async function mailBalance() {
+  if (provider() !== 'notisend') return null;
+  const r = await notisendRequest('/email/balance', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer ' + NOTISEND, 'Content-Type': 'application/json' }
+  });
+  if (!r.ok) return { error: r.error };
+  try { return JSON.parse(r.body); } catch (e) { return null; }
+}
+
+module.exports = { sendCode, mailStatus, mailBalance, provider, providerLabel };
