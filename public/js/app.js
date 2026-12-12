@@ -308,3 +308,87 @@ document.addEventListener('DOMContentLoaded', () => {
   initChat();
   initProfile();
 });
+// ==========================================
+// PWA: SPLASH SCREEN
+// ==========================================
+window.addEventListener('load', () => {
+  const splash = document.getElementById('splash-screen');
+  // Минимум 1.5 секунды показа splash
+  setTimeout(() => {
+    splash.classList.add('fade-out');
+    setTimeout(() => splash.remove(), 600);
+  }, 1500);
+});
+
+// ==========================================
+// PWA: РЕГИСТРАЦИЯ SERVICE WORKER
+// ==========================================
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js')
+      .then((reg) => console.log('✅ Service Worker зарегистрирован'))
+      .catch((err) => console.log('❌ Ошибка SW:', err));
+  });
+}
+
+// ==========================================
+// PWA: КНОПКА УСТАНОВКИ ПРИЛОЖЕНИЯ
+// ==========================================
+let deferredPrompt;
+const installPromptEl = document.getElementById('install-prompt');
+const installBtn = document.getElementById('install-btn');
+const installDismiss = document.getElementById('install-dismiss');
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  
+  // Показываем кнопку установки, если пользователь ещё не отказался
+  if (!localStorage.getItem('install-dismissed')) {
+    installPromptEl.classList.remove('hidden');
+  }
+});
+
+installBtn?.addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const { outcome } = await deferredPrompt.userChoice;
+  console.log(`Пользователь ${outcome === 'accepted' ? 'установил' : 'отклонил'} приложение`);
+  deferredPrompt = null;
+  installPromptEl.classList.add('hidden');
+});
+
+installDismiss?.addEventListener('click', () => {
+  installPromptEl.classList.add('hidden');
+  localStorage.setItem('install-dismissed', 'true');
+});
+
+// ==========================================
+// ВИБРООТКЛИК (HAPTIC FEEDBACK)
+// ==========================================
+function vibrate(pattern = 10) {
+  if ('vibrate' in navigator) {
+    navigator.vibrate(pattern);
+  }
+}
+
+// Добавляем вибрацию ко всем кнопкам
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (btn) vibrate(8);
+});
+
+// ==========================================
+// PWA: ОБРАБОТКА ДЕЙСТВИЙ ИЗ ШОРТКАТОВ
+// ==========================================
+window.addEventListener('DOMContentLoaded', () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const action = urlParams.get('action');
+  
+  if (action === 'find' && getCurrentUser()) {
+    showScreen('main-screen');
+    setTimeout(() => {
+      document.getElementById('find-listener')?.scrollIntoView({ behavior: 'smooth' });
+    }, 500);
+  }
+});
