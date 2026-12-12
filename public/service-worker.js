@@ -1,11 +1,18 @@
-const CACHE_NAME = 'slushatel-v2';
+/* =========================================
+   SERVICE WORKER «Слушатель»
+   Оболочка приложения отдаётся из кэша мгновенно,
+   поэтому экран пробуждения всегда наш, а не Render.
+   ========================================= */
+const CACHE_NAME = 'slushatel-v3';
 const OFFLINE_URL = '/offline.html';
 
-const ASSETS_TO_CACHE = [
+const SHELL = [
   '/',
   '/index.html',
   '/offline.html',
+  '/css/wake.css',
   '/css/style.css',
+  '/js/boot.js',
   '/js/app.js',
   '/js/auth.js',
   '/js/avatar.js',
@@ -14,57 +21,63 @@ const ASSETS_TO_CACHE = [
   '/manifest.json'
 ];
 
-// Установка: кэшируем все файлы
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    })
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(SHELL.map((u) => cache.add(u))))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting(); // Активировать сразу
 });
 
-// Активация: удаляем старые кэши
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
-            return caches.delete(cache);
-          }
-        })
-      );
-    })
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim(); // Взять контроль над всеми вкладками
 });
 
-// Перехват запросов
+// Никогда не кэшируем здоровье сервера и API
+const NO_CACHE = /\/api\/|\/socket\.io\/|\/peerjs\//;
+
 self.addEventListener('fetch', (event) => {
-  // API-запросы всегда идут в сеть
-  if (event.request.url.includes('/api/') || event.request.url.includes('/socket.io/')) {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // внешние шрифты/CDN — мимо
+
+  if (NO_CACHE.test(url.pathname)) {
     event.respondWith(
-      fetch(event.request).catch(() => {
-        return new Response(JSON.stringify({ error: 'Нет соединения с сервером' }), {
-          headers: { 'Content-Type': 'application/json' }
-        });
-      })
+      fetch(req).catch(() => new Response(
+        JSON.stringify({ ok: false, error: 'Нет соединения с сервером' }),
+        { status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+      ))
     );
     return;
   }
 
-  // Всё остальное — из кэша, если нет сети
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match(OFFLINE_URL);
-        }
-      });
-    })
-  );
+  // Навигация: сначала оболочка из кэша, обновление в фоне
+  if (req.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = (await cache.match('/index.html')) || (await cache.match('/'));
+      const network = fetch(req)
+        .then((res) => { if (res && res.ok) cache.put('/index.html', res.clone()); return res; })
+        .catch(() => null);
+      if (cached) { network.catch(() => {}); return cached; }
+      return (await network) || (await cache.match(OFFLINE_URL)) || new Response('Оффлайн', { status: 503 });
+    })());
+    return;
+  }
+
+  // Статика: stale-while-revalidate
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(req);
+    const network = fetch(req)
+      .then((res) => { if (res && res.ok) cache.put(req, res.clone()); return res; })
+      .catch(() => null);
+    return cached || (await network) || new Response('', { status: 504 });
+  })());
 });
