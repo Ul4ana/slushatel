@@ -16,6 +16,10 @@ const peerServer = ExpressPeerServer(server, { path: '/peerjs' });
 app.use(cors());
 app.use(express.json());
 app.use(express.static('public'));
+// Регистрация service worker
+app.get('/sw.js', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public/service-worker.js'));
+});
 app.use('/peerjs', peerServer);
 
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey_slushatel_2026';
