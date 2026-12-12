@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#242824">
+  <meta name="theme-color" content="#5A6A57">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="application-name" content="Слушатель">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,18 +17,25 @@
   <title>Слушатель — пространство, где тебя услышат</title>
   <link rel="manifest" href="/manifest.json">
 
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%235E6E5E'/%3E%3Ctext x='50' y='72' font-size='58' text-anchor='middle'%3E👂%3C/text%3E%3C/svg%3E">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%235E6E5E'/%3E%3Ctext x='90' y='130' font-size='104' text-anchor='middle'%3E👂%3C/text%3E%3C/svg%3E">
+  <!-- ИКОНКИ: птица на ветке -->
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="167x167" href="/icons/icon-167.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152.png">
+  <link rel="apple-touch-icon" sizes="120x120" href="/icons/icon-120.png">
+  <link rel="mask-icon" href="/icons/icon.svg" color="#DCD8CC">
+  <meta name="msapplication-TileColor" content="#5A6A57">
+  <meta name="msapplication-TileImage" content="/icons/icon-192.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
-  <!-- Экран пробуждения грузится первым и не зависит от style.css -->
   <link rel="stylesheet" href="/css/wake.css">
   <link rel="stylesheet" href="/css/style.css">
 
-  <!-- defer: тяжёлые библиотеки не блокируют отрисовку экрана пробуждения -->
   <script defer src="/socket.io/socket.io.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
@@ -67,7 +74,7 @@
           <circle class="track" cx="60" cy="60" r="54"/>
           <circle class="bar" cx="60" cy="60" r="54"/>
         </svg>
-        <div class="wake-orb"><span class="wake-glyph" aria-hidden="true">👂</span></div>
+        <div class="wake-orb"><img class="wake-bird" src="/icons/icon.svg" alt="" aria-hidden="true"></div>
       </div>
 
       <span class="wake-phase">Вдох · 4</span>
@@ -101,22 +108,20 @@
   <!-- ===== SPLASH ===== -->
   <div id="splash-screen">
     <div class="splash-content">
-      <div class="splash-logo">👂</div>
+      <img class="splash-bird" src="/icons/icon.svg" alt="">
       <h1 class="splash-title">Слушатель</h1>
       <p class="splash-subtitle">Пространство, где тебя услышат</p>
       <div class="splash-loader"><span></span><span></span><span></span></div>
     </div>
   </div>
 
-  <!-- Логика пробуждения: обычный скрипт, стартует сразу -->
   <script src="/js/boot.js"></script>
 
   <div id="app">
 
-    <!-- КНОПКА УСТАНОВКИ -->
     <div id="install-prompt" class="hidden">
       <div class="install-content">
-        <div class="install-icon">📲</div>
+        <img class="install-icon-img" src="/icons/icon.svg" alt="">
         <div class="install-text">
           <strong>Установи «Слушатель»</strong>
           <span>Работает как приложение, даже без интернета</span>
@@ -126,7 +131,6 @@
       </div>
     </div>
 
-    <!-- БОКОВОЕ МЕНЮ -->
     <div id="drawer-overlay" class="hidden"></div>
     <aside id="drawer" class="hidden">
       <button id="drawer-close-btn" class="drawer-close-btn" aria-label="Закрыть меню">
@@ -170,9 +174,9 @@
       </div>
     </aside>
 
-    <!-- АВТОРИЗАЦИЯ -->
     <section id="auth-screen" class="screen active">
       <div class="auth-container">
+        <img class="auth-bird" src="/icons/icon.svg" alt="Слушатель">
         <h1 class="app-title">Слушатель</h1>
         <p class="subtitle">Пространство, где тебя услышат</p>
 
@@ -226,13 +230,13 @@
       </div>
     </section>
 
-    <!-- ГЛАВНЫЙ ЭКРАН -->
     <section id="main-screen" class="screen hidden">
       <header class="main-header">
         <div class="header-left">
           <button id="drawer-toggle" class="hamburger-btn" aria-label="Открыть меню">
             <span></span><span></span><span></span>
           </button>
+          <img class="header-bird" src="/icons/icon.svg" alt="">
           <span class="app-title-small">Слушатель</span>
         </div>
         <div class="header-right">
@@ -297,17 +301,14 @@
       </div>
     </section>
 
-    <!-- КУРС -->
     <section id="course-screen" class="screen hidden">
       <div id="course-content" class="card course-slide"></div>
     </section>
 
-    <!-- ТЕСТ -->
     <section id="test-screen" class="screen hidden">
       <div id="test-content" class="card"></div>
     </section>
 
-    <!-- ЧАТ -->
     <section id="chat-screen" class="screen hidden">
       <header class="chat-header">
         <button id="end-session-btn" class="btn-danger btn-sm">Завершить</button>
@@ -330,7 +331,6 @@
       </div>
     </section>
 
-    <!-- ПРОФИЛЬ -->
     <section id="profile-screen" class="screen hidden">
       <header class="profile-header">
         <button id="back-to-main" class="btn-text">← Назад</button>
@@ -353,7 +353,6 @@
       </div>
     </section>
 
-    <!-- МОДАЛЬНОЕ ОКНО -->
     <div id="modal-overlay" class="hidden">
       <div id="modal-content" class="card modal-card">
         <button id="modal-close-btn" class="modal-close-btn" aria-label="Закрыть">
