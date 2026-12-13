@@ -1,12 +1,14 @@
 /* =========================================================
    «СЛУШАТЕЛЬ» — автономный сервер
-   Почта: Gmail SMTP → Gmail API → Unisender → NotiSend
+   Почта: Gmail (свой SMTP-клиент) → Gmail API → Unisender → NotiSend
+   Никаких внешних библиотек для почты не требуется.
    ========================================================= */
 'use strict';
 try { require('dotenv').config(); } catch (e) {}
 
 const fs = require('fs');
 const path = require('path');
+const tls = require('tls');
 const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
@@ -15,7 +17,7 @@ const jwt = require('jsonwebtoken');
 const cors = require('cors');
 
 const ROOT = __dirname;
-const BUILD = 'standalone-4-gmail';
+const BUILD = 'standalone-5-smtp';
 const STARTED_AT = Date.now();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey_slushatel_2026';
@@ -116,9 +118,8 @@ async function ensureSchema() {
 const getSetting = async (k) => { const r = await get('SELECT value FROM app_settings WHERE key=?', [k]); return r ? r.value : null; };
 const setSetting = (k, v) => run('INSERT INTO app_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', [k, v]);
 
-/* ---------- почта ---------- */
+/* ---------- настройки почты ---------- */
 let mail = {};
-let smtp = null;
 let gmailToken = { access: null, exp: 0 };
 let cachedListId = null;
 
@@ -129,44 +130,56 @@ async function reloadMail() {
     provider: s.mail_provider || process.env.MAIL_PROVIDER || '',
     from: s.mail_from || process.env.MAIL_FROM || '',
     fromName: s.mail_from_name || process.env.MAIL_FROM_NAME || 'Слушатель',
-    gmailAppPass: s.gmail_app_password || process.env.GMAIL_APP_PASSWORD || '',
-    gmailClientId: s.gmail_client_id || process.env.GMAIL_CLIENT_ID || '',
-    gmailClientSecret: s.gmail_client_secret || process.env.GMAIL_CLIENT_SECRET || '',
-    gmailRefresh: s.gmail_refresh_token || process.env.GMAIL_REFRESH_TOKEN || '',
+    appPass: s.gmail_app_password || process.env.GMAIL_APP_PASSWORD || '',
+    clientId: s.gmail_client_id || process.env.GMAIL_CLIENT_ID || '',
+    clientSecret: s.gmail_client_secret || process.env.GMAIL_CLIENT_SECRET || '',
+    refresh: s.gmail_refresh_token || process.env.GMAIL_REFRESH_TOKEN || '',
     unisender: s.unisender_api_key || '',
     unisenderList: s.unisender_list_id || '',
     notisend: s.notisend_api_key || ''
   };
   cachedListId = mail.unisenderList || null;
-  smtp = null;
-  if (mail.provider === 'gmail-smtp' && mail.from && mail.gmailAppPass) {
-    try {
-      const nm = require('nodemailer');
-      smtp = nm.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: mail.from, pass: mail.gmailAppPass } });
-    } catch (e) { console.warn('[mail] nodemailer недоступен'); }
-  }
-  return mailStatus();
+  gmailToken = { access: null, exp: 0 };
+  const st = mailStatus();
+  console.log('[mail] провайдер:', st.provider, '|', st.why || 'готов');
+  return st;
 }
 function mailProvider() {
   const p = mail.provider;
-  if (p === 'gmail-smtp' && smtp) return 'gmail-smtp';
-  if (p === 'gmail-api' && mail.gmailRefresh && mail.gmailClientId) return 'gmail-api';
-  if (p === 'unisender' && mail.unisender) return 'unisender';
-  if (p === 'notisend' && mail.notisend) return 'notisend';
+  if (p === 'gmail-smtp' && mail.from && mail.appPass) return 'gmail-smtp';
+  if (p === 'gmail-api' && mail.refresh && mail.clientId && mail.clientSecret) return 'gmail-api';
+  if (p === 'unisender' && mail.unisender && mail.from) return 'unisender';
+  if (p === 'notisend' && mail.notisend && mail.from) return 'notisend';
   return 'none';
 }
 const LABEL = { 'gmail-smtp': 'Gmail (SMTP)', 'gmail-api': 'Gmail (API)', unisender: 'Unisender', notisend: 'NotiSend', none: 'не настроена' };
+function whyNot() {
+  const p = mail.provider;
+  if (!p) return 'Провайдер не выбран.';
+  if (p === 'gmail-smtp') {
+    if (!mail.from) return 'Не указана почта Gmail.';
+    if (!mail.appPass) return 'Не указан пароль приложения Google.';
+  }
+  if (p === 'gmail-api') {
+    if (!mail.clientId) return 'Не указан Client ID.';
+    if (!mail.clientSecret) return 'Не указан Client Secret.';
+    if (!mail.refresh) return 'Gmail ещё не подключён — нажми «Подключить Gmail».';
+  }
+  if (p === 'unisender' && !mail.unisender) return 'Не указан API-ключ Unisender.';
+  if (p === 'notisend' && !mail.notisend) return 'Не указан API-ключ NotiSend.';
+  return '';
+}
 function mailStatus() {
   const p = mailProvider();
   return {
     ok: p !== 'none', provider: p, providerName: LABEL[p] || p,
-    from: mail.from || null, fromName: mail.fromName,
-    chosen: mail.provider || null, listId: cachedListId,
-    gmailConnected: !!mail.gmailRefresh,
+    from: mail.from || null, fromName: mail.fromName, chosen: mail.provider || null,
+    listId: cachedListId, gmailConnected: !!mail.refresh, why: whyNot(),
     devFallback: !IS_PROD && p === 'none'
   };
 }
 
+/* ---------- письмо ---------- */
 function codeEmail(code, minutes) {
   const cells = String(code).split('').map((d) => '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;background:#F4F1EC;color:#2C2C2C;font-size:30px;font-weight:600;border-radius:14px;font-family:Georgia,serif;">' + d + '</div></td>').join('');
   const html = '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
@@ -187,57 +200,109 @@ function codeEmail(code, minutes) {
   const text = 'Слушатель — подтверждение почты\n\nТвой код: ' + code + '\n\nКод действует ' + minutes + ' минут. Никому его не передавай.\nЕсли ты не регистрировался — проигнорируй письмо.\n\nЕсли тебе тяжело: 8-800-2000-122 (бесплатно, круглосуточно, анонимно).';
   return { html, text };
 }
+const encWord = (s) => '=?UTF-8?B?' + Buffer.from(s, 'utf8').toString('base64') + '?=';
+function buildMime(to, subject, html, text) {
+  const b = 'b' + crypto.randomBytes(10).toString('hex');
+  return [
+    'From: ' + encWord(mail.fromName) + ' <' + mail.from + '>',
+    'To: <' + to + '>',
+    'Subject: ' + encWord(subject),
+    'Date: ' + new Date().toUTCString(),
+    'Message-ID: <' + crypto.randomBytes(12).toString('hex') + '@slushatel>',
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/alternative; boundary="' + b + '"', '',
+    '--' + b, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '',
+    Buffer.from(text, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+    '--' + b, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '',
+    Buffer.from(html, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n'),
+    '--' + b + '--', ''
+  ].join('\r\n');
+}
 async function withTimeout(pr, ms) {
   let t; const g = new Promise((_, j) => { t = setTimeout(() => j(new Error('Таймаут почтового сервиса')), ms); });
   try { return await Promise.race([pr, g]); } finally { clearTimeout(t); }
 }
 
-/* --- Gmail API --- */
-const enc64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-function buildRaw(to, subject, html, text) {
-  const b = 'b' + crypto.randomBytes(10).toString('hex');
-  const enc = (s) => '=?UTF-8?B?' + Buffer.from(s, 'utf8').toString('base64') + '?=';
-  const msg = [
-    'From: ' + enc(mail.fromName) + ' <' + mail.from + '>',
-    'To: ' + to, 'Subject: ' + enc(subject), 'MIME-Version: 1.0',
-    'Content-Type: multipart/alternative; boundary="' + b + '"', '',
-    '--' + b, 'Content-Type: text/plain; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '',
-    Buffer.from(text, 'utf8').toString('base64'),
-    '--' + b, 'Content-Type: text/html; charset="UTF-8"', 'Content-Transfer-Encoding: base64', '',
-    Buffer.from(html, 'utf8').toString('base64'), '--' + b + '--'
-  ].join('\r\n');
-  return enc64url(msg);
+/* ---------- свой SMTP-клиент (без библиотек) ---------- */
+function smtpSend(to, mime) {
+  return new Promise((resolve, reject) => {
+    const commands = [
+      'EHLO slushatel',
+      'AUTH LOGIN',
+      Buffer.from(mail.from).toString('base64'),
+      Buffer.from(mail.appPass).toString('base64'),
+      'MAIL FROM:<' + mail.from + '>',
+      'RCPT TO:<' + to + '>',
+      'DATA',
+      mime + '\r\n.',
+      'QUIT'
+    ];
+    const expect = [220, 250, 334, 334, 235, 250, 250, 354, 250, 221];
+    let step = 0, buf = '', done = false;
+
+    const sock = tls.connect({ host: 'smtp.gmail.com', port: 465, servername: 'smtp.gmail.com' });
+    sock.setEncoding('utf8');
+
+    const finish = (err) => {
+      if (done) return; done = true;
+      clearTimeout(timer);
+      try { sock.destroy(); } catch (e) {}
+      err ? reject(err) : resolve(true);
+    };
+    const timer = setTimeout(() => finish(new Error('SMTP не ответил за 25 секунд. Похоже, хостинг блокирует порт 465 — переключись на «Gmail — API».')), 25000);
+
+    sock.on('error', (e) => finish(new Error('SMTP соединение: ' + e.message + ' (если порт закрыт — выбери «Gmail — API»)')));
+    sock.on('data', (chunk) => {
+      buf += chunk;
+      let i;
+      while ((i = buf.indexOf('\r\n')) !== -1) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (/^\d{3}-/.test(line)) continue;
+        const code = parseInt(line.slice(0, 3), 10);
+        if (step >= commands.length) return finish(null);
+        if (code !== expect[step]) {
+          let msg = line;
+          if (code === 535) msg = 'Google не принял пароль. Нужен именно «Пароль приложения», а не обычный пароль от почты.';
+          if (code === 530) msg = 'Google требует шифрование или пароль приложения.';
+          return finish(new Error('SMTP: ' + msg));
+        }
+        sock.write(commands[step] + '\r\n');
+        step++;
+      }
+    });
+    sock.on('close', () => { if (!done && step >= commands.length) finish(null); });
+  });
 }
+
+/* ---------- Gmail API ---------- */
+const enc64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function gmailAccess() {
   if (gmailToken.access && Date.now() < gmailToken.exp - 60000) return gmailToken.access;
-  const body = new URLSearchParams({
-    client_id: mail.gmailClientId, client_secret: mail.gmailClientSecret,
-    refresh_token: mail.gmailRefresh, grant_type: 'refresh_token'
-  });
   const r = await withTimeout(fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: mail.clientId, client_secret: mail.clientSecret, refresh_token: mail.refresh, grant_type: 'refresh_token' }).toString()
   }), 20000);
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw new Error('Google не выдал токен: ' + (j.error_description || j.error || r.status));
   gmailToken = { access: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
   return gmailToken.access;
 }
-async function sendGmailApi(to, subject, html, text) {
+async function sendGmailApi(to, mime) {
   const at = await gmailAccess();
   const r = await withTimeout(fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
     method: 'POST', headers: { Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw: buildRaw(to, subject, html, text) })
+    body: JSON.stringify({ raw: enc64url(mime) })
   }), 20000);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error('Gmail API: ' + ((j.error && j.error.message) || r.status));
   return { provider: 'gmail-api', id: j.id };
 }
 
-/* --- Unisender / NotiSend --- */
+/* ---------- Unisender / NotiSend ---------- */
 async function unisenderCall(method, params) {
-  const body = new URLSearchParams(Object.assign({ format: 'json', api_key: mail.unisender }, params));
   const r = await withTimeout(fetch('https://api.unisender.com/ru/api/' + method, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString()
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams(Object.assign({ format: 'json', api_key: mail.unisender }, params)).toString()
   }), 20000);
   const j = await r.json().catch(() => null);
   if (!j) throw new Error('Unisender ответил непонятно');
@@ -251,10 +316,7 @@ async function sendUnisender(to, subject, html) {
     if (!l) throw new Error('В Unisender нет списка контактов');
     cachedListId = String(l.id); await setSetting('unisender_list_id', cachedListId);
   }
-  const j = await unisenderCall('sendEmail', {
-    email: to, sender_name: mail.fromName, sender_email: mail.from,
-    subject, body: html, list_id: cachedListId, lang: 'ru', error_checking: '1'
-  });
+  const j = await unisenderCall('sendEmail', { email: to, sender_name: mail.fromName, sender_email: mail.from, subject, body: html, list_id: cachedListId, lang: 'ru', error_checking: '1' });
   const r = Array.isArray(j.result) ? j.result[0] : null;
   if (r && r.errors && r.errors.length) throw new Error('Unisender: ' + (r.errors[0].message || r.errors[0].code));
   return { provider: 'unisender' };
@@ -281,24 +343,22 @@ async function sendCode(email, code, minutes) {
   const { html, text } = codeEmail(code, minutes);
   const subject = code + ' — код подтверждения «Слушатель»';
   const p = mailProvider();
-  if (p === 'gmail-smtp') {
-    await withTimeout(smtp.sendMail({ from: '"' + mail.fromName + '" <' + mail.from + '>', to: email, subject, text, html }), 25000);
-    return { provider: 'gmail-smtp' };
-  }
-  if (p === 'gmail-api') return sendGmailApi(email, subject, html, text);
+  if (p === 'gmail-smtp') { await smtpSend(email, buildMime(email, subject, html, text)); return { provider: 'gmail-smtp' }; }
+  if (p === 'gmail-api') return sendGmailApi(email, buildMime(email, subject, html, text));
   if (p === 'unisender') return sendUnisender(email, subject, html);
   if (p === 'notisend') return sendNotisend(email, subject, html, text);
   if (!IS_PROD) {
     console.log('\n=== КОД (почта не настроена) ===\n  Кому: ' + email + '\n  Код:  ' + code + '\n');
     return { provider: 'console', dev: true };
   }
-  throw new Error('Почта не настроена. Открой /api/setup-page');
+  throw new Error('Почта не настроена. ' + whyNot() + ' Открой /api/setup-page');
 }
 
 /* ---------- утилиты ---------- */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const NICK_RE = /^[a-zA-Zа-яА-ЯёЁ0-9_]{3,20}$/;
 const normEmail = (e) => String(e || '').trim().toLowerCase();
+const isGmail = (e) => /@(gmail|googlemail)\./i.test(e);
 const newCode = () => String(crypto.randomInt(100000, 1000000));
 const codeHash = (c, e) => hashString(c + '|' + e);
 const hits = new Map();
@@ -370,8 +430,8 @@ border:1px solid var(--line);border-radius:var(--rl);padding:36px 28px 32px;box-
 .head svg{width:54px;height:54px;border-radius:15px;flex:0 0 auto;box-shadow:0 8px 22px rgba(0,0,0,.4)}
 h1{font-family:'Cormorant Garamond',serif;font-size:28px;font-weight:600}
 .head p{font-size:12.5px;color:var(--text3)}
-.status{display:flex;align-items:center;gap:10px;padding:14px 18px;margin-bottom:24px;border-radius:var(--rm);border:1px solid var(--line);background:rgba(0,0,0,.2);font-size:13.5px}
-.status .dot{width:9px;height:9px;border-radius:50%;background:var(--text3);flex:0 0 auto}
+.status{display:flex;align-items:flex-start;gap:10px;padding:14px 18px;margin-bottom:24px;border-radius:var(--rm);border:1px solid var(--line);background:rgba(0,0,0,.2);font-size:13.5px}
+.status .dot{width:9px;height:9px;border-radius:50%;background:var(--text3);flex:0 0 auto;margin-top:6px}
 .status.ok .dot{background:var(--ok);box-shadow:0 0 10px rgba(143,176,143,.7)}
 .status.bad .dot{background:var(--warn)}
 .field{margin-bottom:18px}
@@ -412,14 +472,14 @@ h2{font:600 11px/1 'Inter',sans-serif;letter-spacing:.16em;text-transform:upperc
   <h2>Способ отправки</h2>
   <div class="field"><label for="provider">Провайдер</label>
     <select id="provider">
-      <option value="gmail-smtp">Gmail — пароль приложения (проще всего)</option>
-      <option value="gmail-api">Gmail — API (если SMTP заблокирован)</option>
+      <option value="gmail-smtp">Gmail — пароль приложения</option>
+      <option value="gmail-api">Gmail — API (если порт закрыт)</option>
       <option value="unisender">Unisender</option>
       <option value="notisend">NotiSend</option>
     </select>
     <p class="hint" id="ph"></p></div>
 
-  <div class="field"><label for="from">Твоя почта Gmail</label><input type="email" id="from" placeholder="ты@gmail.com" inputmode="email"></div>
+  <div class="field"><label for="from">Твоя почта</label><input type="email" id="from" placeholder="ты@gmail.com" inputmode="email"></div>
   <div class="field"><label for="name">Имя отправителя</label><input type="text" id="name" value="Слушатель" maxlength="60"></div>
 
   <div class="field" id="f-app"><label for="app">Пароль приложения Google</label>
@@ -429,14 +489,11 @@ h2{font:600 11px/1 'Inter',sans-serif;letter-spacing:.16em;text-transform:upperc
   <div id="f-api" class="hide">
     <div class="field"><label for="cid">Client ID</label><input type="text" id="cid" placeholder="...apps.googleusercontent.com" autocomplete="off"></div>
     <div class="field"><label for="csec">Client Secret</label><input type="password" id="csec" autocomplete="off"></div>
-    <div class="field"><label>Адрес для Google Cloud</label>
-      <p class="hint">Добавь в Authorized redirect URIs:<br><code id="uri"></code></p></div>
+    <div class="field"><label>Адрес для Google Cloud</label><p class="hint">Добавь в Authorized redirect URIs:<br><code id="uri"></code></p></div>
     <div class="btns"><button class="btn ghost" id="connect">Подключить Gmail</button></div>
   </div>
 
-  <div id="f-uni" class="hide">
-    <div class="field"><label for="ukey">API-ключ сервиса</label><input type="password" id="ukey" autocomplete="off"></div>
-  </div>
+  <div id="f-uni" class="hide"><div class="field"><label for="ukey">API-ключ сервиса</label><input type="password" id="ukey" autocomplete="off"></div></div>
 
   <hr>
   <div class="field"><label for="pass">Пароль владельца</label><input type="password" id="pass" autocomplete="current-password">
@@ -459,8 +516,8 @@ var $=function(i){return document.getElementById(i);},m=$('msg');
 function say(h,k){m.className='msg on '+(k||'info');m.innerHTML=h;}
 async function api(u,b){var r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});var d={};try{d=await r.json();}catch(e){}return{ok:r.ok,data:d};}
 var HINT={
- 'gmail-smtp':'Нужен только пароль приложения Google. Отправка идёт через smtp.gmail.com.',
- 'gmail-api':'Отправка через HTTPS — работает, даже если хостинг закрыл почтовые порты. Нужен проект в Google Cloud.',
+ 'gmail-smtp':'Отправка напрямую через smtp.gmail.com. Нужен только пароль приложения.',
+ 'gmail-api':'Отправка через HTTPS — работает, даже если хостинг закрыл почтовые порты.',
  'unisender':'Бесплатный тариф разрешает отправку только на свои подтверждённые адреса.',
  'notisend':'Требует подтверждённый домен отправителя.'
 };
@@ -477,7 +534,7 @@ async function refresh(){
  try{
   var r=await fetch('/api/setup-status',{cache:'no-store'}),s=await r.json();
   if(s.ok){$('st').className='status ok';$('stt').innerHTML='Работает: <b>'+s.providerName+'</b> · '+(s.from||'');}
-  else{$('st').className='status bad';$('stt').textContent='Почта пока не настроена';}
+  else{$('st').className='status bad';$('stt').innerHTML='Не настроено. '+(s.why||'');}
   if(s.chosen)$('provider').value=s.chosen;
   if(s.from){$('from').value=s.from;$('to').value=s.from;}
   if(s.fromName)$('name').value=s.fromName;
@@ -496,7 +553,9 @@ $('save').addEventListener('click',async function(){
  b.disabled=false;b.textContent='Сохранить настройки';
  if(!r.ok){say(r.data.error||'Не сохранилось.','bad');return;}
  $('app').value='';$('csec').value='';$('ukey').value='';
- say('Сохранено: <b>'+r.data.status.providerName+'</b>','ok');refresh();
+ var s=r.data.status;
+ say(s.ok?('Сохранено: <b>'+s.providerName+'</b>'):('Сохранено, но ещё не готово: '+(s.why||'')), s.ok?'ok':'info');
+ refresh();
 });
 $('connect').addEventListener('click',async function(){
  var b=this;b.disabled=true;b.textContent='Открываем Google…';
@@ -504,7 +563,7 @@ $('connect').addEventListener('click',async function(){
  b.disabled=false;b.textContent='Подключить Gmail';
  if(!r.ok){say(r.data.error||'Не удалось начать.','bad');return;}
  window.open(r.data.url,'_blank');
- say('В новой вкладке войди в Google и разреши отправку. Потом вернись сюда и нажми «Отправить тестовое письмо».','info');
+ say('В новой вкладке войди в Google и разреши отправку. Потом вернись и отправь тест.','info');
 });
 $('test').addEventListener('click',async function(){
  var b=this;
@@ -523,6 +582,7 @@ $('diag').addEventListener('click',async function(){
   var h='Сборка: <code>'+d.build+'</code><br>Файлов: <b>'+d.filesOk+'</b> из '+d.filesTotal;
   if(d.missing.length)h+='<br>Нет: '+d.missing.join(', ');
   h+='<br>Поле почты: <b>'+(d.hasEmailField?'да':'НЕТ')+'</b><br>Экран кода: <b>'+(d.hasVerifyScreen?'да':'НЕТ')+'</b><br>Логика кода: <b>'+(d.hasVerifyLogic?'да':'НЕТ')+'</b>';
+  h+='<br>Почта: <b>'+d.mail.providerName+'</b>'+(d.mail.why?' — '+d.mail.why:'');
   say(h,(!d.hasEmailField||!d.hasVerifyLogic)?'bad':'ok');
  }catch(e){say('Недоступно.','bad');}
  b.disabled=false;b.textContent='Диагностика';
@@ -541,23 +601,23 @@ app.get('/api/setup-status', async (req, res) => {
 });
 
 app.post('/api/setup-mail', async (req, res) => {
-  if (!limited('setup:' + ipOf(req), 20, 600000)) return res.status(429).json({ error: 'Много попыток, подожди 10 минут.' });
+  if (!limited('setup:' + ipOf(req), 25, 600000)) return res.status(429).json({ error: 'Много попыток, подожди 10 минут.' });
   const password = String(req.body.password || '');
   if (password.length < 6) return res.status(400).json({ error: 'Пароль — не короче 6 символов.' });
   const owner = await getSetting('owner_password_hash');
+  if (owner) {
+    if (!(await verifyPassword(password, owner))) return res.status(403).json({ error: 'Неверный пароль владельца.' });
+  } else {
+    await setSetting('owner_password_hash', await hashPassword(password));
+  }
   const provider = String(req.body.provider || 'gmail-smtp');
   const from = normEmail(req.body.from);
   const appPass = String(req.body.appPassword || '').replace(/\s/g, '');
   const apiKey = String(req.body.apiKey || '').trim();
 
-  if (owner) {
-    if (!(await verifyPassword(password, owner))) return res.status(403).json({ error: 'Неверный пароль владельца.' });
-  } else {
-    if (!EMAIL_RE.test(from)) return res.status(400).json({ error: 'Укажи свою почту.' });
-    if (provider === 'gmail-smtp' && !appPass) return res.status(400).json({ error: 'Нужен пароль приложения Google.' });
-    if ((provider === 'unisender' || provider === 'notisend') && !apiKey) return res.status(400).json({ error: 'Нужен API-ключ.' });
-    if (provider === 'gmail-api' && !String(req.body.clientId || '')) return res.status(400).json({ error: 'Нужен Client ID.' });
-    await setSetting('owner_password_hash', await hashPassword(password));
+  if (from && !EMAIL_RE.test(from)) return res.status(400).json({ error: 'Проверь адрес почты.' });
+  if ((provider === 'gmail-smtp' || provider === 'gmail-api') && from && !isGmail(from)) {
+    return res.status(400).json({ error: 'Для Gmail нужен адрес @gmail.com._mail.ru через Gmail отправлять нельзя.' });
   }
   await setSetting('mail_provider', provider);
   if (from) await setSetting('mail_from', from);
@@ -567,18 +627,16 @@ app.post('/api/setup-mail', async (req, res) => {
   if (req.body.clientSecret) await setSetting('gmail_client_secret', String(req.body.clientSecret).trim());
   if (apiKey) await setSetting(provider === 'unisender' ? 'unisender_api_key' : 'notisend_api_key', apiKey);
   const status = await reloadMail();
-  console.log('[mail] провайдер:', status.provider, status.from);
   res.json({ saved: true, status });
 });
 
 /* --- Gmail OAuth --- */
 const oauthStates = new Map();
 app.post('/api/gmail/start', async (req, res) => {
-  const password = String(req.body.password || '');
   const owner = await getSetting('owner_password_hash');
-  if (owner && !(await verifyPassword(password, owner))) return res.status(403).json({ error: 'Неверный пароль владельца.' });
-  const cid = String(req.body.clientId || '').trim() || mail.gmailClientId;
-  const csec = String(req.body.clientSecret || '').trim() || mail.gmailClientSecret;
+  if (owner && !(await verifyPassword(String(req.body.password || ''), owner))) return res.status(403).json({ error: 'Неверный пароль владельца.' });
+  const cid = String(req.body.clientId || '').trim() || mail.clientId;
+  const csec = String(req.body.clientSecret || '').trim() || mail.clientSecret;
   const from = normEmail(req.body.from) || mail.from;
   if (!cid || !csec) return res.status(400).json({ error: 'Укажи Client ID и Client Secret.' });
   await setSetting('gmail_client_id', cid);
@@ -589,43 +647,36 @@ app.post('/api/gmail/start', async (req, res) => {
   const state = crypto.randomBytes(16).toString('hex');
   oauthStates.set(state, Date.now() + 600000);
   const redirect = 'https://' + req.headers.host + '/api/gmail/callback';
-  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+  res.json({ url: 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
     client_id: cid, redirect_uri: redirect, response_type: 'code',
-    scope: 'https://www.googleapis.com/auth/gmail.send',
-    access_type: 'offline', prompt: 'consent', state, include_granted_scopes: 'true'
-  }).toString();
-  res.json({ url });
+    scope: 'https://www.googleapis.com/auth/gmail.send', access_type: 'offline', prompt: 'consent', state
+  }).toString() });
 });
 
 app.get('/api/gmail/callback', async (req, res) => {
   const { code, state, error } = req.query;
-  const page = (title, text, ok) => '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + '</title>'
+  const page = (t, x, ok) => '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + t + '</title>'
     + '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#242824;color:#EDEAE5;font-family:Inter,system-ui,sans-serif;padding:24px}'
     + '.c{max-width:420px;text-align:center;background:rgba(44,50,44,.9);border:1px solid rgba(220,216,204,.14);border-radius:32px;padding:40px 28px}'
     + 'h1{font-family:Georgia,serif;font-size:28px;font-weight:500;margin:0 0 12px;color:' + (ok ? '#8FB08F' : '#D49A9A') + '}'
     + 'p{color:#B8B5AE;font-size:15px;line-height:1.6;margin:0 0 24px}'
     + 'a{display:inline-block;padding:14px 26px;border-radius:9999px;background:#A8BCA8;color:#22261F;text-decoration:none;font-weight:500}</style></head>'
-    + '<body><div class="c"><h1>' + title + '</h1><p>' + text + '</p><a href="/api/setup-page">Вернуться к настройке</a></div></body></html>';
+    + '<body><div class="c"><h1>' + t + '</h1><p>' + x + '</p><a href="/api/setup-page">К настройке</a></div></body></html>';
   if (error) return res.type('html').send(page('Не получилось', 'Google вернул: ' + String(error), false));
-  if (!state || !oauthStates.has(state) || Date.now() > oauthStates.get(state)) {
-    return res.type('html').send(page('Ссылка устарела', 'Начни подключение заново на странице настройки.', false));
-  }
+  if (!state || !oauthStates.has(state) || Date.now() > oauthStates.get(state)) return res.type('html').send(page('Ссылка устарела', 'Начни подключение заново.', false));
   oauthStates.delete(state);
   try {
-    const redirect = 'https://' + req.headers.host + '/api/gmail/callback';
     const r = await withTimeout(fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code: String(code), client_id: mail.gmailClientId, client_secret: mail.gmailClientSecret, redirect_uri: redirect, grant_type: 'authorization_code' }).toString()
+      body: new URLSearchParams({ code: String(code), client_id: mail.clientId, client_secret: mail.clientSecret,
+        redirect_uri: 'https://' + req.headers.host + '/api/gmail/callback', grant_type: 'authorization_code' }).toString()
     }), 20000);
     const j = await r.json().catch(() => ({}));
     if (!j.refresh_token) throw new Error(j.error_description || j.error || 'Google не выдал refresh_token');
     await setSetting('gmail_refresh_token', j.refresh_token);
     await reloadMail();
-    console.log('[mail] Gmail подключён');
-    res.type('html').send(page('Gmail подключён', 'Теперь коды будут приходить с твоей почты. Вернись к настройке и отправь тестовое письмо.', true));
-  } catch (e) {
-    res.type('html').send(page('Ошибка', String(e.message), false));
-  }
+    res.type('html').send(page('Gmail подключён', 'Теперь коды будут приходить с твоей почты. Отправь тестовое письмо.', true));
+  } catch (e) { res.type('html').send(page('Ошибка', String(e.message), false)); }
 });
 
 app.post('/api/setup-test', async (req, res) => {
