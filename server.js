@@ -984,3 +984,7 @@ ensureSchema().then(reloadMail)
 
 server.on('error', (e) => console.error('[server]', (e && e.stack) || e));
 process.on('SIGTERM', () => { io.close(); server.close(() => process.exit(0)); });
+app.get('/api/setup-page', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.type('html').send(SETUP_PAGE);
+});
