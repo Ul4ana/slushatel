@@ -3,7 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#5A6A57">
   <meta name="mobile-web-app-capable" content="yes">
@@ -13,20 +12,16 @@
   <meta name="apple-mobile-web-app-title" content="Слушатель">
   <meta name="format-detection" content="telephone=no">
   <meta name="description" content="Анонимное пространство, где подростки могут выговориться и быть услышанными">
-
   <title>Слушатель — пространство, где тебя услышат</title>
   <link rel="manifest" href="/manifest.json">
 
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-  <link rel="apple-touch-icon" sizes="167x167" href="/icons/icon-167.png">
   <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152.png">
   <link rel="apple-touch-icon" sizes="120x120" href="/icons/icon-120.png">
   <link rel="mask-icon" href="/icons/icon.svg" color="#DCD8CC">
   <meta name="msapplication-TileColor" content="#5A6A57">
-  <meta name="msapplication-TileImage" content="/icons/icon-192.png">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,10 +32,10 @@
 
   <script defer src="/socket.io/socket.io.js"></script>
   <script defer src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script defer src="/js/pwa.js"></script>
 </head>
 <body>
 
-  <!-- ЭКРАН ПРОБУЖДЕНИЯ -->
   <div id="wake" data-state="probing" role="status" aria-live="polite">
     <div class="wake-bg" aria-hidden="true">
       <span class="aurora a1"></span><span class="aurora a2"></span><span class="aurora a3"></span>
@@ -68,9 +63,7 @@
       <h1 class="wake-title">Пробуждаем пространство</h1>
       <p class="wake-lead">Сервер засыпает, когда никто не пишет. Сейчас он проснётся — обычно это меньше минуты. Пока — подыши вместе с кругом.</p>
       <div class="wake-meter"><div class="wake-meter-fill"></div></div>
-      <div class="wake-meta">
-        <span id="wake-elapsed">0 с</span><span class="dot" aria-hidden="true"></span><span id="wake-status">устанавливаем связь</span>
-      </div>
+      <div class="wake-meta"><span id="wake-elapsed">0 с</span><span class="dot" aria-hidden="true"></span><span id="wake-status">устанавливаем связь</span></div>
       <p class="wake-phrase">Ты не один. Здесь тебя услышат.</p>
       <div class="wake-actions">
         <button id="wake-retry" class="wake-btn ghost" type="button">Проверить снова</button>
@@ -81,7 +74,6 @@
     </div>
   </div>
 
-  <!-- SPLASH -->
   <div id="splash-screen">
     <div class="splash-content">
       <img class="splash-bird" src="/icons/icon.svg" alt="">
@@ -144,7 +136,6 @@
       <div class="drawer-footer"><p>Сделано с заботой. © 2026 Слушатель</p></div>
     </aside>
 
-    <!-- АВТОРИЗАЦИЯ -->
     <section id="auth-screen" class="screen active">
       <div class="auth-container">
         <img class="auth-bird" src="/icons/icon.svg" alt="Слушатель">
@@ -200,7 +191,6 @@
       </div>
     </section>
 
-    <!-- ПОДТВЕРЖДЕНИЕ ПОЧТЫ -->
     <section id="verify-screen" class="screen hidden">
       <div class="verify-wrap">
         <div class="card verify-card">
@@ -236,7 +226,6 @@
       </div>
     </section>
 
-    <!-- ГЛАВНЫЙ ЭКРАН -->
     <section id="main-screen" class="screen hidden">
       <header class="main-header">
         <div class="header-left">
