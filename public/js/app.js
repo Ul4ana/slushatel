@@ -392,3 +392,27 @@ window.addEventListener('DOMContentLoaded', () => {
     }, 500);
   }
 });
+/* ==========================================
+   НИКНЕЙМ ВМЕСТО СЛОВА «НИКНЕЙМ»
+   ========================================== */
+function applyUserNick() {
+  const u = getCurrentUser();
+  const nick = u && u.nickname ? u.nickname : '';
+  if (!nick) return;
+
+  const drawerNick = document.getElementById('drawer-nick');
+  if (drawerNick) drawerNick.textContent = nick;
+
+  const headerNick = document.getElementById('user-nick-header');
+  if (headerNick) headerNick.textContent = nick;
+}
+
+document.addEventListener('DOMContentLoaded', applyUserNick);
+window.addEventListener('load', applyUserNick);
+window.addEventListener('slushatel:ready', applyUserNick);
+
+// Обновляем ник в момент открытия меню и входа в профиль
+['drawer-toggle', 'open-profile'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('click', applyUserNick);
+});
