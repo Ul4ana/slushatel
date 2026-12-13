@@ -28,21 +28,17 @@ async function api(url, body) {
   return { ok: res.ok, status: res.status, data };
 }
 
-/* ---------- экран кода ---------- */
-function digits() {
-  return Array.from(document.querySelectorAll('.code-cell'));
-}
+function digits() { return Array.from(document.querySelectorAll('.code-cell')); }
 
 function clearCode() {
   digits().forEach((i) => { i.value = ''; i.classList.remove('filled', 'bad'); });
 }
 
-function codeValue() {
-  return digits().map((i) => i.value).join('');
-}
+function codeValue() { return digits().map((i) => i.value).join(''); }
 
 function focusFirstEmpty() {
   const list = digits();
+  if (!list.length) return;
   const empty = list.find((i) => !i.value);
   (empty || list[list.length - 1]).focus();
 }
@@ -130,11 +126,7 @@ async function submitCode() {
 
   if (!ok) {
     showError(data.error || 'Не удалось проверить код.');
-    if (data.expired) {
-      clearInterval(lifeTimer);
-      lifeLeft = 0;
-      paintTimers();
-    }
+    if (data.expired) { clearInterval(lifeTimer); lifeLeft = 0; paintTimers(); }
     clearCode();
     focusFirstEmpty();
     return;
@@ -150,10 +142,10 @@ async function submitCode() {
   socket.emit('user-online', data.user.id);
 }
 
-/* ---------- инициализация ---------- */
 export function initAuth() {
   const loginForm = $('login-form');
   const regForm = $('register-form');
+  if (!loginForm || !regForm) return;
 
   $('show-register')?.addEventListener('click', () => {
     loginForm.classList.add('hidden');
@@ -162,7 +154,7 @@ export function initAuth() {
     $('login-pass').value = '';
   });
 
-  if (regForm && !$('back-to-login')) {
+  if (!$('back-to-login')) {
     const p = document.createElement('p');
     p.id = 'back-to-login';
     p.className = 'toggle-auth';
@@ -174,7 +166,6 @@ export function initAuth() {
     });
   }
 
-  /* --- вход --- */
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = loginForm.querySelector('button[type="submit"]');
@@ -189,11 +180,7 @@ export function initAuth() {
     btn.disabled = false; btn.textContent = 'Войти';
 
     if (!ok) { alert(data.error || 'Не удалось войти'); return; }
-
-    if (data.needVerification) {
-      showVerify(data.email, data);
-      return;
-    }
+    if (data.needVerification) { showVerify(data.email, data); return; }
 
     localStorage.setItem('token', data.token);
     setCurrentUser(data.user);
@@ -202,7 +189,6 @@ export function initAuth() {
     socket.emit('user-online', data.user.id);
   });
 
-  /* --- регистрация --- */
   regForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const nickname = $('reg-nick').value.trim();
@@ -236,16 +222,15 @@ export function initAuth() {
     if (data.needVerification) showVerify(data.email, data);
   });
 
-  /* --- поля кода --- */
   const cells = digits();
   cells.forEach((input, idx) => {
     input.addEventListener('input', (e) => {
       const v = e.target.value.replace(/\D/g, '');
       if (v.length > 1) {
-        // вставка нескольких цифр
-        v.split('').forEach((d, k) => { if (cells[idx + k]) { cells[idx + k].value = d; cells[idx + k].classList.add('filled'); } });
-        const next = Math.min(idx + v.length, cells.length - 1);
-        cells[next].focus();
+        v.split('').forEach((d, k) => {
+          if (cells[idx + k]) { cells[idx + k].value = d; cells[idx + k].classList.add('filled'); }
+        });
+        cells[Math.min(idx + v.length, cells.length - 1)].focus();
       } else {
         e.target.value = v;
         e.target.classList.toggle('filled', !!v);
@@ -270,10 +255,7 @@ export function initAuth() {
       e.preventDefault();
       const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
       if (!text) return;
-      cells.forEach((c, k) => {
-        c.value = text[k] || '';
-        c.classList.toggle('filled', !!text[k]);
-      });
+      cells.forEach((c, k) => { c.value = text[k] || ''; c.classList.toggle('filled', !!text[k]); });
       cells[Math.min(text.length, cells.length - 1)].focus();
       if (text.length === 6) setTimeout(submitCode, 180);
     });
@@ -281,9 +263,9 @@ export function initAuth() {
     input.addEventListener('focus', () => input.select());
   });
 
-  $('verify-submit').addEventListener('click', submitCode);
+  $('verify-submit')?.addEventListener('click', submitCode);
 
-  $('verify-resend').addEventListener('click', async () => {
+  $('verify-resend')?.addEventListener('click', async () => {
     if (resendLeft > 0) return;
     const btn = $('verify-resend');
     btn.disabled = true; btn.textContent = 'Отправляем…';
@@ -304,7 +286,7 @@ export function initAuth() {
     focusFirstEmpty();
   });
 
-  $('verify-back').addEventListener('click', () => {
+  $('verify-back')?.addEventListener('click', () => {
     clearInterval(resendTimer);
     clearInterval(lifeTimer);
     localStorage.removeItem('pendingEmail');
@@ -313,7 +295,6 @@ export function initAuth() {
     loginForm.classList.add('hidden');
   });
 
-  /* --- выход --- */
   $('logout-btn')?.addEventListener('click', () => {
     localStorage.removeItem('token');
     localStorage.removeItem('currentUser');
