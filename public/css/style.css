@@ -1590,3 +1590,26 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+/* =========================================
+   24. ГРАДИЕНТ НА ВСЮ КНОПКУ
+   ========================================= */
+.btn-primary {
+  background-color: var(--accent-primary);
+  background-image: linear-gradient(135deg, var(--accent-soft) 0%, var(--accent-primary) 48%, var(--accent-hover) 100%);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+.btn-primary::after {
+  background: linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.05) 45%, rgba(255,255,255,0) 70%);
+  transform: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.btn-primary:hover::after { transform: none; opacity: 1; }
+
+[data-theme="dark"] .btn-primary {
+  background-image: linear-gradient(135deg, var(--accent-hover) 0%, var(--accent-primary) 50%, var(--accent-soft) 100%);
+}
+[data-theme="dark"] .btn-primary::after {
+  background: linear-gradient(135deg, rgba(30,34,30,0.22) 0%, rgba(30,34,30,0) 60%);
+}
