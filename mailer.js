@@ -1,38 +1,80 @@
 /* =========================================
    ПОЧТА «Слушатель»
-   Порядок выбора провайдера:
-   1. NotiSend  — российский, работает на Render бесплатно
-   2. Brevo     — если когда-нибудь появится доступ
-   3. Resend
-   4. SMTP      — для локальной разработки
+   Настройки берутся из переменных окружения,
+   а если их нет — из базы (со страницы /setup.html).
    ========================================= */
 
-const MAIL_FROM = process.env.MAIL_FROM || '';
-const FROM_NAME = process.env.MAIL_FROM_NAME || 'Слушатель';
-const NOTISEND = process.env.NOTISEND_API_KEY || '';
-const BREVO = process.env.BREVO_API_KEY || '';
-const RESEND = process.env.RESEND_API_KEY || '';
-const SMTP_HOST = process.env.SMTP_HOST || '';
-const SMTP_USER = process.env.SMTP_USER || '';
-const SMTP_PASS = process.env.SMTP_PASS || '';
-const SMTP_PORT = Number(process.env.SMTP_PORT || 587);
+const { db } = require('./database');
+
+const ENV = {
+  notisend: process.env.NOTISEND_API_KEY || '',
+  brevo: process.env.BREVO_API_KEY || '',
+  resend: process.env.RESEND_API_KEY || '',
+  from: process.env.MAIL_FROM || '',
+  fromName: process.env.MAIL_FROM_NAME || 'Слушатель',
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpPort: Number(process.env.SMTP_PORT || 587)
+};
+
 const IS_PROD = process.env.NODE_ENV === 'production';
+const NOTISEND_HOSTS = ['https://api.notisend.ru/v1', 'https://api-reserve.msndr.net/v1'];
 
-// Основной и резервный адреса NotiSend (резерв — если основной недоступен)
-const NOTISEND_HOSTS = [
-  'https://api.notisend.ru/v1',
-  'https://api-reserve.msndr.net/v1'
-];
-
+let cfg = Object.assign({}, ENV);
 let transporter = null;
-if (SMTP_HOST && SMTP_USER && SMTP_PASS) {
+let tableReady = false;
+
+/* ---------- таблица настроек ---------- */
+function ensureTable() {
+  if (tableReady) return Promise.resolve();
+  return new Promise((resolve) => {
+    db.run('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)', () => {
+      tableReady = true;
+      resolve();
+    });
+  });
+}
+
+function readAll() {
+  return new Promise((resolve) => {
+    db.all('SELECT key, value FROM app_settings', (err, rows) => {
+      if (err || !rows) return resolve({});
+      const map = {};
+      rows.forEach((r) => { map[r.key] = r.value; });
+      resolve(map);
+    });
+  });
+}
+
+async function reload() {
+  await ensureTable();
+  const s = await readAll();
+  cfg = {
+    notisend: ENV.notisend || s.notisend_api_key || '',
+    brevo: ENV.brevo || s.brevo_api_key || '',
+    resend: ENV.resend || s.resend_api_key || '',
+    from: ENV.from || s.mail_from || '',
+    fromName: ENV.fromName !== 'Слушатель' ? ENV.fromName : (s.mail_from_name || 'Слушатель'),
+    smtpHost: ENV.smtpHost || s.smtp_host || '',
+    smtpUser: ENV.smtpUser || s.smtp_user || '',
+    smtpPass: ENV.smtpPass || s.smtp_pass || '',
+    smtpPort: ENV.smtpPort || Number(s.smtp_port || 587)
+  };
+  buildTransport();
+  return mailStatus();
+}
+
+function buildTransport() {
+  transporter = null;
+  if (!cfg.smtpHost || !cfg.smtpUser || !cfg.smtpPass) return;
   try {
     const nodemailer = require('nodemailer');
     transporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: SMTP_PORT === 465,
-      auth: { user: SMTP_USER, pass: SMTP_PASS }
+      host: cfg.smtpHost,
+      port: cfg.smtpPort,
+      secure: cfg.smtpPort === 465,
+      auth: { user: cfg.smtpUser, pass: cfg.smtpPass }
     });
   } catch (e) {
     console.warn('[mail] nodemailer недоступен:', e.message);
@@ -40,9 +82,9 @@ if (SMTP_HOST && SMTP_USER && SMTP_PASS) {
 }
 
 function provider() {
-  if (NOTISEND) return 'notisend';
-  if (BREVO) return 'brevo';
-  if (RESEND) return 'resend';
+  if (cfg.notisend) return 'notisend';
+  if (cfg.brevo) return 'brevo';
+  if (cfg.resend) return 'resend';
   if (transporter) return 'smtp';
   return 'none';
 }
@@ -52,7 +94,7 @@ function providerLabel(p) {
     notisend: 'NotiSend (Россия)',
     brevo: 'Brevo',
     resend: 'Resend',
-    smtp: 'SMTP ' + SMTP_HOST,
+    smtp: 'SMTP ' + cfg.smtpHost,
     none: 'не настроена'
   }[p] || p;
 }
@@ -63,12 +105,14 @@ function mailStatus() {
     ok: p !== 'none',
     provider: p,
     providerName: providerLabel(p),
-    from: MAIL_FROM || null,
-    devFallback: !IS_PROD && p === 'none'
+    from: cfg.from || null,
+    fromName: cfg.fromName,
+    devFallback: !IS_PROD && p === 'none',
+    source: ENV.notisend || ENV.brevo || ENV.resend ? 'env' : (p === 'none' ? 'none' : 'database')
   };
 }
 
-/* ---------- письмо с кодом ---------- */
+/* ---------- письмо ---------- */
 function codeEmail(code, minutes) {
   const cells = String(code).split('').map(function (d) {
     return '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;'
@@ -119,7 +163,6 @@ function codeEmail(code, minutes) {
 </body></html>`;
 
   const text = `Слушатель — подтверждение почты\n\nТвой код: ${code}\n\nКод действует ${minutes} минут. Никому его не передавай.\nЕсли ты не регистрировался — просто проигнорируй письмо.\n\nЕсли тебе тяжело: 8-800-2000-122 (бесплатно, круглосуточно, анонимно).`;
-
   return { html, text };
 }
 
@@ -136,9 +179,8 @@ function notisendError(status, body) {
     const j = JSON.parse(body);
     if (j && Array.isArray(j.errors) && j.errors[0]) detail = j.errors[0].detail || '';
   } catch (e) { /* не JSON */ }
-
-  if (status === 401) return 'NotiSend не принял API-ключ. Проверь NOTISEND_API_KEY.';
-  if (status === 402) return 'На аккаунте NotiSend закончились письма или подписчики. Проверь тариф в кабинете.';
+  if (status === 401) return 'NotiSend не принял API-ключ. Проверь, что ключ активирован в кабинете.';
+  if (status === 402) return 'На аккаунте NotiSend закончились письма или подписчики.';
   if (status === 429) return 'NotiSend просит подождать перед следующей отправкой. ' + detail;
   if (status === 422 || status === 400) return 'NotiSend отклонил письмо: ' + (detail || 'проверь адрес отправителя');
   return 'NotiSend ' + status + (detail ? ': ' + detail : '');
@@ -151,39 +193,29 @@ async function notisendRequest(path, options) {
       const res = await withTimeout(fetch(host + path, options), 15000);
       const body = await res.text().catch(() => '');
       if (res.ok) return { ok: true, body };
-      // 4xx — ошибка аккаунта, резервный адрес не поможет
-      if (res.status >= 400 && res.status < 500) {
-        return { ok: false, error: notisendError(res.status, body) };
-      }
+      if (res.status >= 400 && res.status < 500) return { ok: false, error: notisendError(res.status, body) };
       lastErr = new Error('NotiSend ' + res.status);
-    } catch (e) {
-      lastErr = e;
-    }
+    } catch (e) { lastErr = e; }
   }
   return { ok: false, error: (lastErr && lastErr.message) || 'NotiSend недоступен' };
 }
 
 /* ---------- отправка ---------- */
 async function sendCode(email, code, minutes) {
+  if (!tableReady) await reload();
   const { html, text } = codeEmail(code, minutes);
   const subject = `${code} — код подтверждения «Слушатель»`;
   const p = provider();
 
   if (p === 'notisend') {
-    if (!MAIL_FROM) throw new Error('Не задан MAIL_FROM — адрес отправителя');
+    if (!cfg.from) throw new Error('Не указан адрес отправителя (MAIL_FROM)');
     const r = await notisendRequest('/email/messages', {
       method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + NOTISEND,
-        'Content-Type': 'application/json'
-      },
+      headers: { Authorization: 'Bearer ' + cfg.notisend, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        from_email: MAIL_FROM,
-        from_name: FROM_NAME,
-        to: email,
-        subject,
-        text,
-        html,
+        from_email: cfg.from,
+        from_name: cfg.fromName,
+        to: email, subject, text, html,
         payment: 'subscriber_priority'
       })
     });
@@ -194,67 +226,58 @@ async function sendCode(email, code, minutes) {
   }
 
   if (p === 'brevo') {
-    if (!MAIL_FROM) throw new Error('Не задан MAIL_FROM');
     const res = await withTimeout(fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
-      headers: { 'api-key': BREVO, 'content-type': 'application/json', accept: 'application/json' },
+      headers: { 'api-key': cfg.brevo, 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
-        sender: { name: FROM_NAME, email: MAIL_FROM },
+        sender: { name: cfg.fromName, email: cfg.from },
         to: [{ email }], subject, htmlContent: html, textContent: text
       })
     }), 15000);
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error('Brevo ' + res.status + ': ' + body.slice(0, 200));
-    }
+    if (!res.ok) throw new Error('Brevo ' + res.status + ': ' + (await res.text().catch(() => '')).slice(0, 200));
     return { provider: 'brevo' };
   }
 
   if (p === 'resend') {
     const res = await withTimeout(fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + RESEND, 'content-type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + cfg.resend, 'content-type': 'application/json' },
       body: JSON.stringify({
-        from: `${FROM_NAME} <${MAIL_FROM || 'onboarding@resend.dev'}>`,
+        from: `${cfg.fromName} <${cfg.from || 'onboarding@resend.dev'}>`,
         to: [email], subject, html, text
       })
     }), 15000);
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error('Resend ' + res.status + ': ' + body.slice(0, 200));
-    }
+    if (!res.ok) throw new Error('Resend ' + res.status + ': ' + (await res.text().catch(() => '')).slice(0, 200));
     return { provider: 'resend' };
   }
 
   if (p === 'smtp') {
     await withTimeout(transporter.sendMail({
-      from: `"${FROM_NAME}" <${MAIL_FROM || SMTP_USER}>`,
+      from: `"${cfg.fromName}" <${cfg.from || cfg.smtpUser}>`,
       to: email, subject, text, html
     }), 20000);
     return { provider: 'smtp' };
   }
 
   if (!IS_PROD) {
-    console.log('\n========================================');
-    console.log('  КОД ПОДТВЕРЖДЕНИЯ (почта не настроена)');
-    console.log('  Кому:', email);
-    console.log('  Код: ', code);
-    console.log('========================================\n');
+    console.log('\n=== КОД ПОДТВЕРЖДЕНИЯ (почта не настроена) ===');
+    console.log('  Кому:', email, '\n  Код: ', code, '\n');
     return { provider: 'console', dev: true };
   }
 
-  throw new Error('Почта не настроена: добавь NOTISEND_API_KEY и MAIL_FROM в переменные окружения');
+  throw new Error('Почта не настроена. Открой /setup.html и введи ключ NotiSend.');
 }
 
-/* ---------- сколько осталось на тарифе ---------- */
 async function mailBalance() {
   if (provider() !== 'notisend') return null;
   const r = await notisendRequest('/email/balance', {
     method: 'GET',
-    headers: { Authorization: 'Bearer ' + NOTISEND, 'Content-Type': 'application/json' }
+    headers: { Authorization: 'Bearer ' + cfg.notisend, 'Content-Type': 'application/json' }
   });
   if (!r.ok) return { error: r.error };
   try { return JSON.parse(r.body); } catch (e) { return null; }
 }
 
-module.exports = { sendCode, mailStatus, mailBalance, provider, providerLabel };
+reload().catch(() => {});
+
+module.exports = { sendCode, mailStatus, mailBalance, reload, provider, providerLabel, ensureTable };
