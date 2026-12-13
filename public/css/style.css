@@ -1404,3 +1404,189 @@ input:focus, select:focus {
 @media (prefers-reduced-motion: reduce) {
   .verify-icon, .code-cell.bad { animation: none; }
 }
+/* =========================================
+   21. ПЛАВНОЕ ВЫДВИЖЕНИЕ МЕНЮ
+   ========================================= */
+#drawer {
+  display: flex !important;
+  transform: translateX(calc(-100% - 24px));
+  visibility: hidden;
+  pointer-events: none;
+  overscroll-behavior: contain;
+  will-change: transform;
+  backface-visibility: hidden;
+  transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.5s;
+}
+#drawer:not(.hidden) {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+  box-shadow: 0 0 90px rgba(0, 0, 0, 0.35);
+  transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s;
+}
+
+#drawer-overlay {
+  display: block !important;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
+}
+#drawer-overlay:not(.hidden) {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.45s ease, visibility 0s linear 0s;
+}
+
+/* =========================================
+   22. КНОПКИ БЛАГОДАРНОСТИ ВНУТРИ ОКНА
+   ========================================= */
+.modal-actions-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+.modal-actions-grid .btn-primary {
+  min-width: 0;
+  width: 100%;
+  margin-top: 0;
+  padding: 14px 8px;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+@media (max-width: 380px) {
+  .modal-actions-grid { gap: 8px; }
+  .modal-actions-grid .btn-primary { padding: 12px 6px; font-size: 14px; }
+}
+
+/* =========================================
+   23. ПРЕМИАЛЬНЫЕ МЕЛОЧИ
+   ========================================= */
+
+/* Выделение текста в тон приложения */
+::selection { background: var(--accent-soft); color: #FFFFFF; }
+[data-theme="dark"] ::selection { background: var(--accent-soft); color: #1E221E; }
+
+/* Общий скроллбар в палитре */
+html { scrollbar-width: thin; scrollbar-color: var(--bg-tertiary) transparent; }
+body::-webkit-scrollbar { width: 10px; }
+body::-webkit-scrollbar-track { background: transparent; }
+body::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--bg-tertiary), var(--accent-soft));
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Глубина карточек: тонкий свет сверху */
+.card {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0) 46%);
+}
+[data-theme="dark"] .card {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0) 46%);
+}
+
+/* Блик, пробегающий по главной кнопке */
+.btn-primary { position: relative; overflow: hidden; }
+.btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 32%, rgba(255,255,255,0.22) 50%, transparent 68%);
+  transform: translateX(-130%);
+  transition: transform 0.65s ease;
+  pointer-events: none;
+}
+.btn-primary:hover::after { transform: translateX(130%); }
+
+/* Тонкая световая линия под шапкой */
+.main-header { position: relative; }
+.main-header::after {
+  content: '';
+  position: absolute;
+  left: 24px; right: 24px; bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-soft), transparent);
+  pointer-events: none;
+}
+
+/* Карточки дашборда входят по очереди */
+#dashboard .card { animation: cardIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+#dashboard .card:nth-child(1) { animation-delay: 0.05s; }
+#dashboard .card:nth-child(2) { animation-delay: 0.13s; }
+#dashboard .card:nth-child(3) { animation-delay: 0.21s; }
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Мягкое свечение за экраном входа */
+.auth-container { position: relative; overflow: hidden; }
+.auth-container::before,
+.auth-container::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: 0.32;
+  pointer-events: none;
+  z-index: 0;
+}
+.auth-container::before {
+  width: 46vmax; height: 46vmax; left: -18vmax; top: -16vmax;
+  background: radial-gradient(circle, var(--accent-soft), transparent 65%);
+  animation: orbA 26s ease-in-out infinite;
+}
+.auth-container::after {
+  width: 40vmax; height: 40vmax; right: -16vmax; bottom: -14vmax;
+  background: radial-gradient(circle, var(--bg-tertiary), transparent 65%);
+  animation: orbB 32s ease-in-out infinite;
+}
+.auth-container > * { position: relative; z-index: 1; }
+@keyframes orbA {
+  0%,100% { transform: translate(0,0) scale(1); }
+  50% { transform: translate(4vmax,3vmax) scale(1.1); }
+}
+@keyframes orbB {
+  0%,100% { transform: translate(0,0) scale(1.05); }
+  50% { transform: translate(-3vmax,4vmax) scale(0.95); }
+}
+
+/* Профиль в меню: ореол и кольцо вокруг аватара */
+.drawer-profile { position: relative; }
+.drawer-profile::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 130px;
+  background: radial-gradient(120% 100% at 50% 0%, var(--border-soft), transparent 70%);
+  pointer-events: none;
+}
+#drawer-avatar {
+  box-shadow: 0 0 0 3px var(--surface-card), 0 0 0 5px var(--border-soft), var(--shadow-md);
+}
+
+/* Цифры не прыгают */
+.wake-meta, .verify-life, .drawer-date { font-variant-numeric: tabular-nums; }
+
+/* Чуть мягче фокус */
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px rgba(94, 110, 94, 0.10);
+}
+[data-theme="dark"] button:focus-visible,
+[data-theme="dark"] input:focus-visible,
+[data-theme="dark"] select:focus-visible {
+  box-shadow: 0 0 0 6px rgba(168, 188, 168, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #drawer, #drawer-overlay, .btn-primary::after,
+  .auth-container::before, .auth-container::after,
+  #dashboard .card {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
