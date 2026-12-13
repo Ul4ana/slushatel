@@ -1407,36 +1407,68 @@ input:focus, select:focus {
 /* =========================================
    21. ПЛАВНОЕ ВЫДВИЖЕНИЕ МЕНЮ
    ========================================= */
-#drawer {
+
+/* Переопределяем .hidden для drawer — убираем display:none */
+#drawer.hidden {
   display: flex !important;
-  transform: translateX(calc(-100% - 24px));
+  transform: translateX(-100%);
   visibility: hidden;
   pointer-events: none;
-  overscroll-behavior: contain;
-  will-change: transform;
-  backface-visibility: hidden;
-  transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.5s;
+  box-shadow: none;
 }
+
 #drawer:not(.hidden) {
   transform: translateX(0);
   visibility: visible;
   pointer-events: auto;
   box-shadow: 0 0 90px rgba(0, 0, 0, 0.35);
-  transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s;
 }
 
-#drawer-overlay {
+#drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 320px;
+  height: 100vh;
+  background-color: var(--surface-card);
+  border-top-right-radius: var(--radius-xl);
+  border-bottom-right-radius: var(--radius-xl);
+  border-right: 1px solid var(--border-soft);
+  z-index: 50;
+  transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1),
+              box-shadow 0.5s ease,
+              visibility 0s linear 0.5s;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+#drawer-overlay.hidden {
   display: block !important;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
 }
+
 #drawer-overlay:not(.hidden) {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 0.45s ease, visibility 0s linear 0s;
+}
+
+#drawer-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 40;
+  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
 }
 
 /* =========================================
@@ -1459,7 +1491,6 @@ input:focus, select:focus {
   .modal-actions-grid { gap: 8px; }
   .modal-actions-grid .btn-primary { padding: 12px 6px; font-size: 14px; }
 }
-
 /* =========================================
    23. ПРЕМИАЛЬНЫЕ МЕЛОЧИ
    ========================================= */
@@ -1493,12 +1524,13 @@ body::-webkit-scrollbar-thumb {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 32%, rgba(255,255,255,0.22) 50%, transparent 68%);
-  transform: translateX(-130%);
-  transition: transform 0.65s ease;
+  background: linear-gradient(135deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.05) 45%, rgba(255,255,255,0) 70%);
+  transform: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
   pointer-events: none;
 }
-.btn-primary:hover::after { transform: translateX(130%); }
+.btn-primary:hover::after { transform: none; opacity: 1; }
 
 /* Тонкая световая линия под шапкой */
 .main-header { position: relative; }
@@ -1521,38 +1553,6 @@ body::-webkit-scrollbar-thumb {
   to   { opacity: 1; transform: none; }
 }
 
-/* Мягкое свечение за экраном входа */
-.auth-container { position: relative; overflow: hidden; }
-.auth-container::before,
-.auth-container::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  opacity: 0.32;
-  pointer-events: none;
-  z-index: 0;
-}
-.auth-container::before {
-  width: 46vmax; height: 46vmax; left: -18vmax; top: -16vmax;
-  background: radial-gradient(circle, var(--accent-soft), transparent 65%);
-  animation: orbA 26s ease-in-out infinite;
-}
-.auth-container::after {
-  width: 40vmax; height: 40vmax; right: -16vmax; bottom: -14vmax;
-  background: radial-gradient(circle, var(--bg-tertiary), transparent 65%);
-  animation: orbB 32s ease-in-out infinite;
-}
-.auth-container > * { position: relative; z-index: 1; }
-@keyframes orbA {
-  0%,100% { transform: translate(0,0) scale(1); }
-  50% { transform: translate(4vmax,3vmax) scale(1.1); }
-}
-@keyframes orbB {
-  0%,100% { transform: translate(0,0) scale(1.05); }
-  50% { transform: translate(-3vmax,4vmax) scale(0.95); }
-}
-
 /* Профиль в меню: ореол и кольцо вокруг аватара */
 .drawer-profile { position: relative; }
 .drawer-profile::before {
@@ -1570,7 +1570,7 @@ body::-webkit-scrollbar-thumb {
 /* Цифры не прыгают */
 .wake-meta, .verify-life, .drawer-date { font-variant-numeric: tabular-nums; }
 
-/* Чуть мягче фокус */
+/* Мягче фокус */
 button:focus-visible, input:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 3px;
@@ -1584,7 +1584,6 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   #drawer, #drawer-overlay, .btn-primary::after,
-  .auth-container::before, .auth-container::after,
   #dashboard .card {
     animation: none !important;
     transition-duration: 0.01ms !important;
