@@ -536,3 +536,4 @@ server.listen(PORT, () => {
 });
 
 process.on('SIGTERM', () => { io.close(); server.close(() => process.exit(0)); });
+require('./setup-routes')(app);
