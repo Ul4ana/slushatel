@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Обновить приложение — Слушатель</title>
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#242824;--line:rgba(220,216,204,.14);--line2:rgba(220,216,204,.28);
+--sage:#5A6A57;--sage-l:#8B9A8B;--sage-xl:#A8BCA8;--glow:#BCCEBC;
+--text:#EDEAE5;--text2:#B8B5AE;--text3:#8A8780;--ok:#8FB08F;--bad:#D49A9A;
+--r-s:14px;--r-m:22px;--r-l:32px;--r-full:9999px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);
+font-size:15px;line-height:1.65;min-height:100vh;display:flex;align-items:center;justify-content:center;
+padding:calc(28px + env(safe-area-inset-top)) 18px calc(36px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg i{position:absolute;display:block;border-radius:50%;filter:blur(80px);opacity:.42}
+.bg i:nth-child(1){width:60vmax;height:60vmax;left:-22vmax;top:-26vmax;background:radial-gradient(circle,#5A6A57 0%,transparent 68%);animation:d1 30s ease-in-out infinite}
+.bg i:nth-child(2){width:52vmax;height:52vmax;right:-18vmax;top:10vmax;background:radial-gradient(circle,#8B9A8B 0%,transparent 66%);opacity:.22;animation:d2 38s ease-in-out infinite}
+@keyframes d1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(5vmax,4vmax) scale(1.1)}}
+@keyframes d2{0%,100%{transform:translate(0,0) scale(1.04)}50%{transform:translate(-4vmax,5vmax) scale(.94)}}
+.card{position:relative;z-index:1;width:100%;max-width:460px;text-align:center;
+background:rgba(44,50,44,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+border:1px solid var(--line);border-radius:var(--r-l);padding:38px 28px 32px;
+box-shadow:0 26px 70px rgba(0,0,0,.45);animation:in .6s cubic-bezier(.22,1,.36,1) both}
+@keyframes in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+img.bird{width:76px;height:76px;border-radius:20px;margin:0 auto 20px;display:block;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+h1{font-family:'Cormorant Garamond',serif;font-size:30px;font-weight:600;margin-bottom:10px}
+p.lead{color:var(--text2);font-size:14.5px;margin-bottom:26px}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:54px;padding:15px 22px;
+border:1px solid transparent;border-radius:var(--r-full);font:500 15px/1 'Inter',sans-serif;
+letter-spacing:.02em;cursor:pointer;text-decoration:none;
+transition:transform .18s cubic-bezier(.34,1.56,.64,1),background-color .2s,border-color .2s}
+.btn:active{transform:scale(.975)}
+.btn.solid{background:var(--sage-xl);color:#22261F;box-shadow:0 10px 26px rgba(168,188,168,.2)}
+.btn.solid:hover{background:var(--glow);transform:translateY(-1px)}
+.btn.ghost{background:transparent;border-color:var(--line2);color:var(--sage-xl);margin-top:10px}
+.btn.ghost:hover{background:rgba(168,188,168,.1);transform:translateY(-1px)}
+.btn[disabled]{opacity:.55;pointer-events:none}
+.btn:focus-visible{outline:2px solid var(--sage-xl);outline-offset:3px}
+.log{margin-top:22px;text-align:left;border:1px solid var(--line);border-radius:var(--r-m);
+background:rgba(0,0,0,.24);padding:16px 18px;font-size:13px;line-height:1.8;color:var(--text2);
+max-height:210px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--sage-l) rgba(0,0,0,.24)}
+.log::-webkit-scrollbar{width:8px}
+.log::-webkit-scrollbar-track{background:rgba(0,0,0,.24);border-radius:9999px}
+.log::-webkit-scrollbar-thumb{background:linear-gradient(180deg,var(--sage-l),var(--sage));border-radius:9999px;border:2px solid transparent;background-clip:padding-box}
+.log div{display:flex;gap:9px}
+.log b{color:var(--ok);font-weight:600}
+.log i{color:var(--bad);font-style:normal}
+.foot{margin-top:22px;font-size:11.5px;color:var(--text3);line-height:1.6}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.001ms!important;transition-duration:.001ms!important}}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i></div>
+<main class="card">
+  <img class="bird" src="/icons/icon.svg" alt="">
+  <h1>Обновить приложение</h1>
+  <p class="lead">Если ты не видишь новых экранов — приложение показывает сохранённую копию. Эта кнопка её очистит.</p>
+  <button class="btn solid" id="go">Очистить кэш и открыть заново</button>
+  <a class="btn ghost" href="/tools/setup.html">Настройка почты →</a>
+  <div class="log" id="log"><div><span>·</span><span>Готово к очистке</span></div></div>
+  <p class="foot">Аккаунты и пароли не пострадают — очищается только сохранённая копия интерфейса.</p>
+</main>
+<script>
+(function(){
+var log=document.getElementById('log'), btn=document.getElementById('go');
+function line(text,mark){
+  var d=document.createElement('div');
+  d.innerHTML='<span>'+(mark||'·')+'</span><span>'+text+'</span>';
+  log.appendChild(d); log.scrollTop=log.scrollHeight;
+}
+btn.addEventListener('click',async function(){
+  btn.disabled=true; btn.textContent='Очищаем…';
+  try{
+    if('serviceWorker' in navigator){
+      var regs=await navigator.serviceWorker.getRegistrations();
+      for(var i=0;i<regs.length;i++){ await regs[i].unregister(); }
+      line('Service worker отключён ('+regs.length+')','<b>✔</b>');
+    } else line('Service worker не поддерживается','·');
+    if(window.caches){
+      var keys=await caches.keys();
+      for(var j=0;j<keys.length;j++){ await caches.delete(keys[j]); }
+      line('Кэш очищен ('+keys.length+')','<b>✔</b>');
+    }
+    try{ sessionStorage.removeItem('sw-reloaded'); }catch(e){}
+    line('Открываем свежую версию…','<b>✔</b>');
+    setTimeout(function(){ location.replace('/?fresh='+Date.now()); },700);
+  }catch(e){
+    line('Ошибка: '+e.message,'<i>✘</i>');
+    btn.disabled=false; btn.textContent='Попробовать ещё раз';
+  }
+});
+})();
+</script>
+</body>
+</html>
