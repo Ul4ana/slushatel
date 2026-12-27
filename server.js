@@ -1033,3 +1033,108 @@ io.on('connection', (socket) => {
     db.run('UPDATE users SET is_busy=0 WHERE id=?', [userId]);
   });
 });
+/* =========================================================
+   ВОССТАНОВЛЕНИЕ ПАРОЛЯ
+   ========================================================= */
+run(`CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER UNIQUE NOT NULL,
+  login TEXT NOT NULL,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER DEFAULT 0,
+  resend_after INTEGER DEFAULT 0,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+)`);
+setInterval(() => { db.run('DELETE FROM password_resets WHERE expires_at<?', [Date.now()]); }, 600000).unref();
+
+const maskEmail = (e) => {
+  const parts = String(e).split('@');
+  if (parts.length !== 2) return '';
+  return parts[0].slice(0, 2) + '•••@' + parts[1];
+};
+
+function resetEmail(code, minutes) {
+  const cells = String(code).split('').map((d) => '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;background:#F4F1EC;color:#2C2C2C;font-size:30px;font-weight:600;border-radius:14px;font-family:Georgia,serif;">' + d + '</div></td>').join('');
+  const html = '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+    + '<body style="margin:0;padding:0;background:#E8E4DE;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#E8E4DE;padding:32px 16px;"><tr><td align="center">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#5A6A57;border-radius:32px;overflow:hidden;">'
+    + '<tr><td style="padding:40px 32px 28px;text-align:center;">'
+    + '<div style="font-family:Georgia,serif;font-size:13px;letter-spacing:4px;text-transform:uppercase;color:#C3CDBB;">Слушатель</div>'
+    + '<h1 style="margin:14px 0 8px;font-family:Georgia,serif;font-size:34px;font-weight:500;color:#EDEAE5;">Восстановление пароля</h1>'
+    + '<p style="margin:0;font-size:15px;line-height:1.7;color:#D3D8CD;">Кто-то запросил сброс пароля для твоего аккаунта.<br>Если это ты — введи код на странице восстановления.</p></td></tr>'
+    + '<tr><td style="padding:0 24px 32px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EDEAE5;border-radius:24px;">'
+    + '<tr><td style="padding:28px 16px 12px;text-align:center;"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#7B7167;margin-bottom:16px;">Твой код</div>'
+    + '<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>' + cells + '</tr></table></td></tr>'
+    + '<tr><td style="padding:8px 28px 28px;text-align:center;"><p style="margin:0;font-size:13px;line-height:1.6;color:#5A5A5A;">Код действует <b>' + minutes + ' минут</b>.<br>Никому его не передавай.</p></td></tr></table></td></tr>'
+    + '<tr><td style="padding:0 32px 36px;text-align:center;">'
+    + '<p style="margin:0 0 14px;font-size:13px;color:#C3CDBB;">Если ты не запрашивал сброс — просто проигнорируй письмо. Пароль останется прежним.</p>'
+    + '<p style="margin:0;font-size:11px;line-height:1.6;color:#9FAA98;">«Слушатель» — социальный подростковый проект.<br>Если тебе тяжело: <b style="color:#D3D8CD;">8-800-2000-122</b> — бесплатно, круглосуточно, анонимно.</p>'
+    + '</td></tr></table></td></tr></table></body></html>';
+  const text = 'Слушатель — восстановление пароля\n\nТвой код: ' + code + '\n\nКод действует ' + minutes + ' минут. Никому его не передавай.\nЕсли ты не запрашивал сброс — проигнорируй письмо, пароль останется прежним.';
+  return { html, text };
+}
+
+async function dispatchMail(to, subject, html, text) {
+  const p = mailProvider();
+  if (p === 'smtp') { await smtpSend(to, buildMime(to, subject, html, text)); return { provider: 'smtp' }; }
+  if (p === 'resend') return sendResend(to, subject, html, text);
+  if (p === 'gmail-api') return sendGmailApi(to, buildMime(to, subject, html, text));
+  if (p === 'unisender') return sendUnisender(to, subject, html);
+  if (p === 'notisend') return sendNotisend(to, subject, html, text);
+  if (!IS_PROD) {
+    console.log('\n=== КОД (почта не настроена) ===\n  Кому: ' + to + '\n  Код:  ' + code + '\n');
+    return { provider: 'console', dev: true };
+  }
+  throw new Error('Почта не настроена. ' + whyNot());
+}
+
+app.post('/api/forgot-password', async (req, res) => {
+  if (!limited('forgot:' + ipOf(req), 6, 900000)) return res.status(429).json({ error: 'Слишком много попыток. Подожди 15 минут.' });
+  const login = String(req.body.login || '').trim();
+  if (!login) return res.status(400).json({ error: 'Введи никнейм или почту.' });
+
+  const u = await get('SELECT * FROM users WHERE nickname=? OR email=?', [login, normEmail(login)]);
+  const generic = { sent: true, expiresIn: Math.round(CODE_TTL / 1000), resendIn: 60 };
+  if (!u || !u.email) return res.json(Object.assign({ email: null }, generic));
+
+  const email = normEmail(u.email);
+  const code = newCode();
+  await run(`INSERT INTO password_resets (user_id,login,email,code_hash,expires_at,attempts,resend_after) VALUES (?,?,?,?,?,0,?)
+    ON CONFLICT(user_id) DO UPDATE SET login=excluded.login,email=excluded.email,code_hash=excluded.code_hash,
+    expires_at=excluded.expires_at,attempts=0,resend_after=excluded.resend_after`,
+    [u.id, login, email, hashString(code + '|reset|' + email), Date.now() + CODE_TTL, Date.now() + RESEND_COOLDOWN]);
+  try {
+    const { html, text } = resetEmail(code, Math.round(CODE_TTL / 60000));
+    const info = await dispatchMail(email, code + ' — восстановление пароля «Слушатель»', html, text);
+    const body = Object.assign({ email: maskEmail(email) }, generic);
+    if (info.dev) body.devCode = code;
+    res.json(body);
+  } catch (e) {
+    res.status(503).json({ error: 'Не удалось отправить письмо. ' + e.message });
+  }
+});
+
+app.post('/api/reset-password', async (req, res) => {
+  if (!limited('reset:' + ipOf(req), 20, 900000)) return res.status(429).json({ error: 'Слишком много попыток. Подожди немного.' });
+  const login = String(req.body.login || '').trim();
+  const code = String(req.body.code || '').replace(/\D/g, '');
+  const password = String(req.body.password || '');
+  if (!login || code.length !== 6) return res.status(400).json({ error: 'Введи ник и код из 6 цифр.' });
+  if (password.length < 6) return res.status(400).json({ error: 'Новый пароль — не короче 6 символов.' });
+
+  const u = await get('SELECT * FROM users WHERE nickname=? OR email=?', [login, normEmail(login)]);
+  if (!u) return res.status(400).json({ error: 'Неверный код или аккаунт.' });
+  const row = await get('SELECT * FROM password_resets WHERE user_id=?', [u.id]);
+  if (!row) return res.status(400).json({ error: 'Код устарел. Запроси новый.', expired: true });
+  if (Date.now() > row.expires_at) { await run('DELETE FROM password_resets WHERE user_id=?', [u.id]); return res.status(400).json({ error: 'Код истёк. Запроси новый.', expired: true }); }
+  if (row.attempts >= 5) { await run('DELETE FROM password_resets WHERE user_id=?', [u.id]); return res.status(400).json({ error: 'Много неверных попыток. Запроси новый код.', expired: true }); }
+  if (hashString(code + '|reset|' + row.email) !== row.code_hash) {
+    await run('UPDATE password_resets SET attempts=attempts+1 WHERE user_id=?', [u.id]);
+    return res.status(400).json({ error: 'Код не подошёл. Осталось попыток: ' + (5 - row.attempts - 1) });
+  }
+  await run('UPDATE users SET password_hash=? WHERE id=?', [await hashPassword(password), u.id]);
+  await run('DELETE FROM password_resets WHERE user_id=?', [u.id]);
+  res.json({ reset: true });
+});
