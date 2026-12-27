@@ -1091,3 +1091,11 @@ app.get('/api/free-storytellers', authenticate, async (req, res) => {
     WHERE is_online=1 AND is_busy=0 AND is_banned=0 AND is_shadow_banned=0 AND is_listener=0 AND id != ?`, [req.user.id]);
   res.json(rows);
 });
+/* ===== Слушатель ищет рассказчика ===== */
+app.get('/api/free-storytellers', authenticate, async (req, res) => {
+  const u = await get('SELECT * FROM users WHERE id=?', [req.user.id]);
+  if (!u || !u.is_listener) return res.status(403).json({ error: 'Только для слушателей' });
+  const rows = await all(`SELECT id,nickname,age,gender,avatar_type,avatar_bg_color,avatar_content FROM users
+    WHERE is_online=1 AND is_busy=0 AND is_banned=0 AND is_shadow_banned=0 AND is_listener=0 AND id != ?`, [req.user.id]);
+  res.json(rows);
+});
