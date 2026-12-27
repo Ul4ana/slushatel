@@ -1,24 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <radialGradient id="bg" cx="32%" cy="28%" r="85%">
-      <stop offset="0%" stop-color="#6E8065"/>
-      <stop offset="55%" stop-color="#5A6A57"/>
-      <stop offset="100%" stop-color="#414F3E"/>
-    </radialGradient>
-    <clipPath id="round"><circle cx="256" cy="256" r="256"/></clipPath>
-  </defs>
-  <g clip-path="url(#round)">
-    <circle cx="256" cy="256" r="256" fill="url(#bg)"/>
-    <circle cx="256" cy="250" r="196" fill="none" stroke="#DCD8CC" stroke-width="9" opacity=".9"/>
-    <g fill="#DCD8CC">
-      <path d="M96 378C168 358 246 330 306 306C356 286 396 272 428 264" fill="none" stroke="#DCD8CC" stroke-width="9" stroke-linecap="round"/>
-      <path d="M366 226C372 208 386 196 396 198C394 216 382 228 366 226Z"/>
-      <path d="M428 264C444 254 462 254 470 262C458 274 440 274 428 264Z"/>
-      <path d="M226 330C202 352 172 380 146 402L156 408C182 388 212 362 236 344Z"/>
-      <path d="M310 150C306 130 292 118 274 120C254 122 242 140 242 162C242 182 234 200 226 218C212 248 202 278 204 304C206 330 220 348 244 354C270 360 298 350 314 328C330 306 336 276 334 248C332 220 324 194 316 176C312 166 310 158 310 150Z"/>
-      <path d="M312 146L344 156L312 166C310 158 310 152 312 146Z"/>
-    </g>
-    <circle cx="288" cy="146" r="5" fill="#5A6A57"/>
-    <ellipse cx="196" cy="150" rx="120" ry="60" fill="#FFFFFF" opacity=".08" transform="rotate(-18 196 150)"/>
+  <rect width="512" height="512" rx="112" fill="#5A6A57"/>
+  <circle cx="256" cy="250" r="196" fill="none" stroke="#DCD8CC" stroke-width="9"/>
+  <g fill="#DCD8CC">
+    <path d="M96 378C168 358 246 330 306 306C356 286 396 272 428 264" fill="none" stroke="#DCD8CC" stroke-width="9" stroke-linecap="round"/>
+    <path d="M366 226C372 208 386 196 396 198C394 216 382 228 366 226Z"/>
+    <path d="M428 264C444 254 462 254 470 262C458 274 440 274 428 264Z"/>
+    <path d="M226 330C202 352 172 380 146 402L156 408C182 388 212 362 236 344Z"/>
+    <path d="M310 150C306 130 292 118 274 120C254 122 242 140 242 162C242 182 234 200 226 218C212 248 202 278 204 304C206 330 220 348 244 354C270 360 298 350 314 328C330 306 336 276 334 248C332 220 324 194 316 176C312 166 310 158 310 150Z"/>
+    <path d="M312 146L344 156L312 166C310 158 310 152 312 146Z"/>
   </g>
+  <circle cx="288" cy="146" r="5" fill="#5A6A57"/>
 </svg>
