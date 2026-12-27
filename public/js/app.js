@@ -421,3 +421,15 @@ socket.on('connect', () => {
   const u = getCurrentUser();
   if (u && u.id) socket.emit('user-online', u.id);
 });
+/* ===== Ссылка «Забыл пароль?» под формой входа ===== */
+document.addEventListener('DOMContentLoaded', () => {
+  const lf = document.getElementById('login-form');
+  if (lf && !document.getElementById('forgot-password-link')) {
+    const p = document.createElement('p');
+    p.id = 'forgot-password-link';
+    p.className = 'toggle-auth';
+    p.style.marginTop = '14px';
+    p.innerHTML = '<a href="/tools/forgot.html" style="color:var(--accent-primary);text-decoration:underline;text-underline-offset:4px;">Забыл пароль?</a>';
+    lf.appendChild(p);
+  }
+});
