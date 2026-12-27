@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Слушатель — Главная</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#F4F1EC;--card:#FFFFFF;--text:#2C2C2C;--text2:#7B7167;--accent:#5A6A57;--accent-hover:#4A5A47;--border:rgba(90,106,87,.15);--shadow:0 4px 20px rgba(0,0,0,.08)}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+    
+    /* Шапка */
+    header{background:var(--card);padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+    .header-left{display:flex;align-items:center;gap:12px}
+    .logo-small{width:32px;height:32px;border-radius:8px}
+    .app-title{font-family:'Cormorant Garamond',serif;font-size:20px;color:var(--accent)}
+    .hamburger{background:none;border:none;cursor:pointer;padding:4px;display:flex;flex-direction:column;gap:4px}
+    .hamburger span{display:block;width:20px;height:2px;background:var(--text);transition:.3s}
+    .user-info{display:flex;align-items:center;gap:8px}
+    .avatar-small{width:32px;height:32px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:14px;color:white;font-weight:600}
+    .nick-header{font-size:14px;color:var(--text2)}
+    .logout-btn{background:none;border:none;color:var(--accent);font-size:13px;cursor:pointer;text-decoration:underline}
+    
+    /* Основной контент */
+    main{flex:1;padding:20px;max-width:800px;margin:0 auto;width:100%}
+    .card{background:var(--card);border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:var(--shadow)}
+    h2{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--accent);margin-bottom:12px}
+    p.desc{color:var(--text2);font-size:14px;margin-bottom:16px;line-height:1.6}
+    
+    /* Кнопки */
+    .btn{width:100%;padding:14px;border:none;border-radius:12px;font-size:15px;font-weight:500;cursor:pointer;transition:all .2s;margin-top:8px}
+    .btn-primary{background:var(--accent);color:white}
+    .btn-primary:hover{background:var(--accent-hover);transform:translateY(-1px)}
+    .btn-secondary{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+    .btn-danger{background:#D49A9A;color:white}
+    .btn-text{background:none;border:none;color:var(--text2);font-size:14px;cursor:pointer;padding:8px;text-decoration:underline;display:block;text-align:center;margin-top:12px}
+    
+    /* Фильтры поиска */
+    .filters{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+    select,input[type="number"]{padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;background:var(--card);font-size:14px}
+    .age-range{display:flex;align-items:center;gap:8px}
+    .age-label{font-size:12px;color:var(--text2)}
+    
+    /* Статус слушателя */
+    .listener-status{text-align:center;padding:20px}
+    .listener-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+    .listener-actions .btn{flex:1;min-width:140px}
+    
+    /* Чат */
+    #chat-screen{display:none;flex-direction:column;height:calc(100vh - 60px)}
+    .chat-header{background:var(--card);padding:12px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+    .partner-name{font-weight:500;color:var(--accent)}
+    .chat-area{flex:1;overflow-y:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
+    .message{max-width:80%;padding:12px 16px;border-radius:16px;font-size:14px;line-height:1.5}
+    .message-mine{align-self:flex-end;background:var(--accent);color:white;border-bottom-right-radius:4px}
+    .message-other{align-self:flex-start;background:var(--card);border:1px solid var(--border);border-bottom-left-radius:4px}
+    .message-system{align-self:center;background:rgba(90,106,87,.1);color:var(--text2);font-size:12px;padding:8px 16px;border-radius:20px}
+    .input-area{display:flex;gap:10px;padding:16px 20px;background:var(--card);border-top:1px solid var(--border)}
+    .input-area input{flex:1;padding:12px 16px;border:1.5px solid var(--border);border-radius:24px;font-size:14px}
+    .send-btn{width:44px;height:44px;border-radius:50%;background:var(--accent);color:white;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center}
+    .sos-btn{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:#D49A9A;color:white;border:none;border-radius:20px;padding:6px 16px;font-size:12px;cursor:pointer;z-index:5}
+    
+    /* Модалка */
+    .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+    .modal-card{background:var(--card);border-radius:20px;padding:28px;max-width:400px;width:100%;text-align:center}
+    .modal-close{position:absolute;top:12px;right:16px;background:none;border:none;font-size:24px;cursor:pointer;color:var(--text2)}
+    .modal-actions{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+    
+    /* Меню (Drawer) */
+    .drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,.3);display:none;z-index:20}
+    .drawer{position:fixed;top:0;left:-320px;width:320px;height:100vh;background:var(--card);z-index:30;transition:left .4s cubic-bezier(.32,.72,0,1);padding:24px;display:flex;flex-direction:column;box-shadow:4px 0 20px rgba(0,0,0,.1)}
+    .drawer.open{left:0}
+    .drawer-profile{text-align:center;padding-bottom:20px;border-bottom:1px solid var(--border);margin-bottom:20px}
+    .drawer-avatar{width:64px;height:64px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:28px;color:white;margin:0 auto 12px;box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--border)}
+    .drawer-nick{font-family:'Cormorant Garamond',serif;font-size:22px;color:var(--accent)}
+    .drawer-date{font-size:12px;color:var(--text2);margin-top:4px}
+    .drawer-badge{display:inline-block;background:var(--accent);color:white;font-size:11px;padding:2px 8px;border-radius:10px;margin-top:8px}
+    .drawer-nav{flex:1;display:flex;flex-direction:column;gap:4px}
+    .drawer-item{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;background:none;border:none;font-size:15px;color:var(--text);cursor:pointer;text-align:left;width:100%;transition:background .2s}
+    .drawer-item:hover{background:rgba(90,106,87,.08)}
+    .drawer-item svg{width:20px;height:20px;color:var(--accent)}
+    .drawer-footer{padding-top:20px;border-top:1px solid var(--border);font-size:11px;color:var(--text2);text-align:center}
+    
+    @media(max-width:600px){
+      .filters{flex-direction:column}
+      .listener-actions{flex-direction:column}
+      .message{max-width:90%}
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Шапка -->
+  <header>
+    <div class="header-left">
+      <button class="hamburger" id="open-drawer"><span></span><span></span><span></span></button>
+      <img src="/icons/icon.svg" alt="" class="logo-small">
+      <span class="app-title">Слушатель</span>
+    </div>
+    <div class="user-info">
+      <div class="avatar-small" id="header-avatar">?</div>
+      <span class="nick-header" id="header-nick">Загрузка…</span>
+      <button class="logout-btn" id="logout">Выйти</button>
+    </div>
+  </header>
+
+  <!-- Основное приложение -->
+  <main id="dashboard">
+    <!-- Панель рассказчика -->
+    <div class="card" id="storyteller-panel">
+      <h2>Мне нужно выговориться</h2>
+      <p class="desc">Найди человека, который тебя выслушает.</p>
+      <div class="filters">
+        <select id="pref-gender">
+          <option value="Любой">Любой пол</option>
+          <option value="Мужской">Мужской</option>
+          <option value="Женский">Женский</option>
+        </select>
+        <div class="age-range">
+          <span class="age-label">От</span>
+          <select id="min-age"><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option><option>17</option><option>18</option><option>19</option></select>
+          <span class="age-label">До</span>
+          <select id="max-age"><option>11</option><option>12</option><option>13</option><option>14</option><option selected>15</option><option>16</option><option>17</option><option>18</option><option>19</option></select>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="find-listener">Найти слушателя</button>
+    </div>
+
+    <!-- Статус слушателя -->
+    <div class="card listener-status hidden" id="listener-status">
+      <h2>Ты: Слушатель ✓</h2>
+      <p class="desc">Ожидаем того, кому ты нужен — или найди сам.</p>
+      <div class="listener-actions">
+        <button class="btn btn-primary" id="find-storyteller">Найти рассказчика</button>
+        <button class="btn btn-secondary" id="stop-listening">Пауза</button>
+      </div>
+    </div>
+
+    <!-- Курс -->
+    <div class="card">
+      <h2>Стать слушателем</h2>
+      <p class="desc">Пройди мини-курс и тест, чтобы помогать другим.</p>
+      <button class="btn btn-secondary" id="start-course">Начать обучение</button>
+    </div>
+
+    <button class="btn-text" id="open-profile">Настройки профиля</button>
+  </main>
+
+  <!-- Экран чата -->
+  <div id="chat-screen">
+    <div class="chat-header">
+      <button class="btn btn-danger" style="width:auto;padding:8px 16px;" id="end-session">Завершить</button>
+      <span class="partner-name" id="chat-partner">Собеседник</span>
+      <button class="btn-icon" id="report-btn" title="Пожаловаться" style="background:none;border:none;cursor:pointer;">🚩</button>
+    </div>
+    <button class="sos-btn hidden" id="sos-btn">SOS</button>
+    <div class="chat-area" id="chat-messages"></div>
+    <div class="input-area">
+      <input type="text" id="message-input" placeholder="Напиши сообщение..." autocomplete="off">
+      <button class="send-btn" id="send-msg">➤</button>
+    </div>
+  </div>
+
+  <!-- Модалка -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-card">
+      <button class="modal-close" id="modal-close">×</button>
+      <h3 id="modal-title"></h3>
+      <div id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Drawer -->
+  <div class="drawer-overlay" id="drawer-overlay"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-profile">
+      <div class="drawer-avatar" id="drawer-avatar">?</div>
+      <h3 class="drawer-nick" id="drawer-nick">Никнейм</h3>
+      <p class="drawer-date" id="drawer-date">С нами с ...</p>
+      <span class="drawer-badge hidden" id="drawer-badge">Слушатель ✓</span>
+    </div>
+    <nav class="drawer-nav">
+      <button class="drawer-item" data-action="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Мой профиль</span></button>
+      <button class="drawer-item" data-action="donate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg><span>Поддержать проект</span></button>
+      <button class="drawer-item" data-action="rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Правила безопасности</span></button>
+      <button class="drawer-item" data-action="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><span>О проекте</span></button>
+    </nav>
+    <div class="drawer-footer">Сделано с заботой. © 2026 Слушатель</div>
+  </aside>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // ---------- Глобальные переменные ----------
+    let socket = null;
+    let currentUser = null;
+    let currentSession = null;
+    const token = localStorage.getItem('slushatel_token');
+
+    // ---------- Инициализация ----------
+    async function init() {
+      if (!token) { location.href = '/'; return; }
+      
+      try {
+        const res = await fetch('/api/profile', { headers: { Authorization: 'Bearer ' + token } });
+        if (!res.ok) throw new Error();
+        currentUser = await res.json();
+        
+        updateUI();
+        connectSocket();
+        
+        // Если пользователь слушатель — показываем его панель
+        if (currentUser.is_listener) {
+          document.getElementById('listener-status').classList.remove('hidden');
+          document.getElementById('storyteller-panel').classList.add('hidden');
+        }
+      } catch (e) {
+        alert('Ошибка загрузки профиля. Войди заново.');
+        localStorage.removeItem('slushatel_token');
+        location.href = '/';
+      }
+    }
+
+    function updateUI() {
+      const u = currentUser;
+      document.getElementById('header-nick').textContent = u.nickname;
+      document.getElementById('drawer-nick').textContent = u.nickname;
+      document.getElementById('drawer-date').textContent = 'С нами с ' + new Date(u.created_at).toLocaleDateString('ru-RU');
+      
+      // Аватары
+      const av = u.avatar_content || '?';
+      document.getElementById('header-avatar').textContent = av;
+      document.getElementById('drawer-avatar').textContent = av;
+      
+      // Бейдж слушателя
+      if (u.is_listener) document.getElementById('drawer-badge').classList.remove('hidden');
+    }
+
+    // ---------- Сокет ----------
+    function connectSocket() {
+      socket = io({ transports: ['websocket'] });
+      socket.on('connect', () => {
+        console.log('[socket] connected');
+        socket.emit('user-online', currentUser.id);
+      });
+      socket.on('disconnect', () => console.warn('[socket] disconnected'));
+      
+      // Обработка событий чата
+      socket.on('session-request', handleIncomingRequest);
+      socket.on('session-accepted', handleAccepted);
+      socket.on('session-rejected', handleRejected);
+      socket.on('new-message', handleMessage);
+      socket.on('session-ended', endChat);
+      socket.on('message-blocked', (d) => alert(d.warning));
+      socket.on('user-banned', (d) => { alert('Тебя ограничили на ' + d.duration); logout(); });
+    }
+
+    // ---------- Поиск собеседников ----------
+    document.getElementById('find-listener')?.addEventListener('click', async () => {
+      const prefGender = document.getElementById('pref-gender').value;
+      const minAge = parseInt(document.getElementById('min-age').value);
+      const maxAge = parseInt(document.getElementById('max-age').value);
+      
+      if (maxAge - minAge > 4) { alert('Разница возрастов не более 4 лет'); return; }
+      
+      try {
+        const res = await fetch(`/api/online-listeners?prefGender=${encodeURIComponent(prefGender)}&minAge=${minAge}&maxAge=${maxAge}`, {
+          headers: { Authorization: 'Bearer ' + token }
+        });
+        const listeners = await res.json();
+        
+        if (!listeners.length) { alert('Нет свободных слушателей под твои фильтры.'); return; }
+        
+        const chosen = listeners[Math.floor(Math.random() * listeners.length)];
+        const mode = confirm('Голосом? ОК — да, Отмена — текстом') ? 'audio' : 'text';
+        
+        showModal('Ищем...', 'Отправляем запрос ' + chosen.nickname, []);
+        socket.emit('request-session', { storytellerId: currentUser.id, listenerId: chosen.id, mode });
+      } catch (e) { alert('Ошибка поиска: ' + e.message); }
+    });
+
+    document.getElementById('find-storyteller')?.addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/free-storytellers', { headers: { Authorization: 'Bearer ' + token } });
+        if (!res.ok) { alert('Только для слушателей.'); return; }
+        const list = await res.json();
+        
+        if (!list.length) { alert('Нет свободных рассказчиков онлайн.'); return; }
+        
+        const person = list[Math.floor(Math.random() * list.length)];
+        if (!confirm('Пригласить ' + person.nickname + ' (' + person.age + ') поговорить?')) return;
+        
+        showModal('Приглашение отправлено', 'Ждём ответа от ' + person.nickname + '…', []);
+        socket.emit('request-session', { storytellerId: person.id, listenerId: currentUser.id, mode: 'text' });
+      } catch (e) { alert('Ошибка: ' + e.message); }
+    });
+
+    // ---------- Приходящие события ----------
+    function handleIncomingRequest(data) {
+      closeModal();
+      showModal('Кто-то хочет поговорить', 
+        (data.invited ? 'Тебя приглашают. ' : '') + 'Режим: ' + (data.mode === 'audio' ? 'голосом' : 'текстом'),
+        [
+          { text: 'Принять', class: 'btn-primary', action: () => {
+            socket.emit('respond-session', { sessionId: data.sessionId, accepted: true });
+            closeModal();
+            startChat(data.sessionId, data.mode, data.storytellerId);
+          }},
+          { text: 'Отклонить', class: 'btn-secondary', action: () => {
+            socket.emit('respond-session', { sessionId: data.sessionId, accepted: false });
+            closeModal();
+          }}
+        ]
+      );
+    }
+
+    function handleAccepted(data) {
+      closeModal();
+      startChat(data.sessionId, data.mode);
+    }
+
+    function handleRejected(data) {
+      closeModal();
+      alert(data.reason || 'Собеседник недоступен.');
+    }
+
+    function handleMessage(data) {
+      addMessage(data.senderId, data.text, data.timestamp);
+    }
+
+    // ---------- Чат ----------
+    function startChat(sessionId, mode, partnerId) {
+      currentSession = { id: sessionId, mode, partnerId };
+      document.getElementById('dashboard').style.display = 'none';
+      document.getElementById('chat-screen').style.display = 'flex';
+      document.getElementById('chat-messages').innerHTML = '';
+      document.getElementById('chat-partner').textContent = 'Собеседник';
+      
+      if (mode === 'audio') document.getElementById('audio-controls')?.classList.remove('hidden');
+      if (currentUser.age <= 14) document.getElementById('sos-btn').classList.remove('hidden');
+      
+      addSystemMessage('Разговор начался. Будь добр и помни: здесь тебя услышат.');
+    }
+
+    function endChat() {
+      currentSession = null;
+      document.getElementById('chat-screen').style.display = 'none';
+      document.getElementById('dashboard').style.display = 'block';
+      document.getElementById('sos-btn').classList.add('hidden');
+    }
+
+    document.getElementById('end-session')?.addEventListener('click', () => {
+      if (!currentSession) return;
+      if (!confirm('Завершить разговор?')) return;
+      socket.emit('end-session', { sessionId: currentSession.id });
+      endChat();
+    });
+
+    document.getElementById('send-msg')?.addEventListener('click', sendMessage);
+    document.getElementById('message-input')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
+    });
+
+    function sendMessage() {
+      const input = document.getElementById('message-input');
+      const text = input.value.trim();
+      if (!text || !currentSession) return;
+      socket.emit('send-message', { sessionId: currentSession.id, senderId: currentUser.id, text });
+      input.value = '';
+    }
+
+    function addMessage(senderId, text, timestamp) {
+      const area = document.getElementById('chat-messages');
+      const mine = String(senderId) === String(currentUser.id);
+      const div = document.createElement('div');
+      div.className = 'message ' + (mine ? 'message-mine' : 'message-other');
+      if (String(senderId) === 'system') div.className = 'message message-system';
+      
+      const t = timestamp ? new Date(timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+      div.innerHTML = '<div>' + escapeHtml(text) + '</div>' + (t ? '<small style="opacity:.6;font-size:10px;display:block;margin-top:4px">' + t + '</small>' : '');
+      area.appendChild(div);
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function addSystemMessage(text) {
+      addMessage('system', text, new Date().toISOString());
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // ---------- SOS и Жалобы ----------
+    document.getElementById('sos-btn')?.addEventListener('click', () => {
+      if (!currentSession) return;
+      socket.emit('sos-triggered', { sessionId: currentSession.id });
+    });
+
+    document.getElementById('report-btn')?.addEventListener('click', () => {
+      if (!currentSession) return;
+      showModal('Пожаловаться', 'Выбери причину:', [
+        { text: 'Домогательства', class: 'btn-danger', action: () => sendReport('Домогательства / непристойное поведение') },
+        { text: 'Оскорбления', class: 'btn-danger', action: () => sendReport('Оскорбления / агрессия') },
+        { text: 'Спам', class: 'btn-secondary', action: () => sendReport('Спам / реклама') },
+        { text: 'Отмена', class: 'btn-text', action: closeModal }
+      ]);
+    });
+
+    function sendReport(reason) {
+      if (!currentSession) return;
+      socket.emit('report-user', {
+        sessionId: currentSession.id,
+        reporterId: currentUser.id,
+        reportedId: currentSession.partnerId,
+        reason,
+        htmlSnapshot: ''
+      });
+      closeModal();
+      alert('Жалоба отправлена. Спасибо.');
+    }
+
+    // ---------- UI helpers ----------
+    function showModal(title, body, actions) {
+      const overlay = document.getElementById('modal-overlay');
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = body;
+      const actEl = document.getElementById('modal-actions');
+      actEl.innerHTML = '';
+      (actions || []).forEach(a => {
+        const b = document.createElement('button');
+        b.className = a.class || 'btn-secondary';
+        b.textContent = a.text;
+        b.onclick = a.action;
+        actEl.appendChild(b);
+      });
+      overlay.style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('modal-overlay').style.display = 'none';
+    }
+
+    document.getElementById('modal-close')?.addEventListener('click', closeModal);
+    document.getElementById('modal-overlay')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeModal();
+    });
+
+    // ---------- Drawer ----------
+    const drawer = document.getElementById('drawer');
+    const drawerOverlay = document.getElementById('drawer-overlay');
+    
+    document.getElementById('open-drawer')?.addEventListener('click', () => {
+      drawer.classList.add('open');
+      drawerOverlay.style.display = 'block';
+    });
+    
+    function closeDrawer() {
+      drawer.classList.remove('open');
+      drawerOverlay.style.display = 'none';
+    }
+    
+    drawerOverlay?.addEventListener('click', closeDrawer);
+    
+    document.querySelectorAll('.drawer-item').forEach(item => {
+      item.addEventListener('click', () => {
+        closeDrawer();
+        const action = item.dataset.action;
+        if (action === 'profile') location.href = '/profile.html'; // Можно сделать отдельную страницу или модалку
+        else if (action === 'donate') showModal('Поддержать', '<p>Реквизиты появятся позже.</p>', [{ text: 'Закрыть', class: 'btn-text', action: closeModal }]);
+        else if (action === 'rules') showModal('Правила', '<ul><li>Не передавай личные данные.</li><li>Используй жалобу при домогательствах.</li><li>SOS доступен всегда.</li></ul>', [{ text: 'Закрыть', class: 'btn-text', action: closeModal }]);
+        else if (action === 'about') showModal('О проекте', '<p>Анонимное пространство для подростков 11–19 лет.</p><p><b>Экстренная помощь:</b> 8-800-2000-122</p>', [{ text: 'Закрыть', class: 'btn-text', action: closeModal }]);
+      });
+    });
+
+    // ---------- Выход ----------
+    document.getElementById('logout')?.addEventListener('click', () => {
+      if (confirm('Выйти?')) {
+        localStorage.removeItem('slushatel_token');
+        location.href = '/';
+      }
+    });
+
+    // Запуск
+    init();
+  </script>
+</body>
+</html>
