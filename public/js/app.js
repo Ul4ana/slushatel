@@ -416,3 +416,8 @@ window.addEventListener('slushatel:ready', applyUserNick);
   const el = document.getElementById(id);
   if (el) el.addEventListener('click', applyUserNick);
 });
+/* ===== При каждом (пере)подключении сообщаем серверу, кто мы ===== */
+socket.on('connect', () => {
+  const u = getCurrentUser();
+  if (u && u.id) socket.emit('user-online', u.id);
+});
