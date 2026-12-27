@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Восстановление пароля — Слушатель</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#242824;--line:rgba(220,216,204,.14);--line2:rgba(220,216,204,.28);--sage:#5A6A57;--sage-xl:#A8BCA8;--glow:#BCCEBC;
+--text:#EDEAE5;--text2:#B8B5AE;--text3:#8A8780;--ok:#8FB08F;--warn:#C4A46A;--bad:#D49A9A;--rs:14px;--rm:22px;--rl:32px;--rf:9999px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.65;min-height:100vh;
+padding:calc(28px + env(safe-area-inset-top)) 18px calc(40px + env(safe-area-inset-bottom));display:flex;justify-content:center;-webkit-font-smoothing:antialiased}
+.bg{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bg i{position:absolute;display:block;border-radius:50%;filter:blur(80px);opacity:.4}
+.bg i:nth-child(1){width:60vmax;height:60vmax;left:-22vmax;top:-26vmax;background:radial-gradient(circle,#5A6A57 0%,transparent 68%);animation:d1 30s ease-in-out infinite}
+.bg i:nth-child(2){width:52vmax;height:52vmax;right:-18vmax;top:10vmax;background:radial-gradient(circle,#8B9A8B 0%,transparent 66%);opacity:.22;animation:d2 38s ease-in-out infinite}
+@keyframes d1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(5vmax,4vmax) scale(1.12)}}
+@keyframes d2{0%,100%{transform:translate(0,0) scale(1.04)}50%{transform:translate(-4vmax,5vmax) scale(.94)}}
+.card{position:relative;z-index:1;width:100%;max-width:460px;height:fit-content;background:rgba(44,50,44,.86);backdrop-filter:blur(20px);
+border:1px solid var(--line);border-radius:var(--rl);padding:38px 28px 32px;box-shadow:0 26px 70px rgba(0,0,0,.45);animation:in .6s cubic-bezier(.22,1,.36,1) both;text-align:center}
+@keyframes in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.bird{width:76px;height:76px;border-radius:20px;margin:0 auto 18px;display:block;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+h1{font-family:'Cormorant Garamond',serif;font-size:30px;font-weight:600;margin-bottom:8px}
+.lead{color:var(--text2);font-size:14.5px;margin-bottom:24px}
+.field{margin-bottom:16px;text-align:left}
+.field label{display:block;font-size:13px;color:var(--text2);margin-bottom:7px}
+input{width:100%;min-height:52px;padding:14px 18px;border:1.5px solid var(--line);border-radius:var(--rs);background:rgba(0,0,0,.26);color:var(--text);font:400 15px/1.3 'Inter',sans-serif}
+input:focus{outline:none;border-color:var(--sage-xl);box-shadow:0 0 0 4px rgba(168,188,168,.12)}
+.code-input{text-align:center;font-family:'Cormorant Garamond',serif;font-size:28px;font-weight:600;letter-spacing:.35em}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:14px 22px;border:1px solid transparent;border-radius:var(--rf);font:500 15px/1 'Inter',sans-serif;cursor:pointer;text-decoration:none;transition:transform .18s,background-color .2s}
+.btn:active{transform:scale(.975)}
+.btn.solid{background:var(--sage-xl);color:#22261F}
+.btn.solid:hover{background:var(--glow);transform:translateY(-1px)}
+.btn.ghost{background:transparent;border-color:var(--line2);color:var(--sage-xl)}
+.btn[disabled]{opacity:.55;pointer-events:none}
+.btns{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.msg{margin-top:16px;padding:13px 16px;border-radius:var(--rs);font-size:13.5px;line-height:1.6;border:1px solid var(--line);background:rgba(0,0,0,.22);display:none;text-align:left}
+.msg.on{display:block}.msg.ok{border-color:rgba(143,176,143,.45);color:var(--ok)}
+.msg.bad{border-color:rgba(212,154,154,.45);color:var(--bad)}.msg.info{color:var(--text2)}
+.msg code{font-family:ui-monospace,Menlo,monospace;color:var(--glow)}
+.hide{display:none}
+.masked{color:var(--glow);font-weight:600}
+.foot{margin-top:22px;font-size:11.5px;color:var(--text3);line-height:1.6}
+@media(max-width:420px){.card{padding:30px 20px 26px}h1{font-size:26px}}
+</style>
+</head>
+<body>
+<div class="bg"><i></i><i></i></div>
+<main class="card">
+  <svg class="bird" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#5A6A57"/><circle cx="256" cy="250" r="196" fill="none" stroke="#DCD8CC" stroke-width="9"/>
+  <g fill="#DCD8CC"><path d="M96 378C168 358 246 330 306 306C356 286 396 272 428 264" fill="none" stroke="#DCD8CC" stroke-width="9" stroke-linecap="round"/>
+  <path d="M366 226C372 208 386 196 396 198C394 216 382 228 366 226Z"/><path d="M428 264C444 254 462 254 470 262C458 274 440 274 428 264Z"/>
+  <path d="M226 330C202 352 172 380 146 402L156 408C182 388 212 362 236 344Z"/>
+  <path d="M310 150C306 130 292 118 274 120C254 122 242 140 242 162C242 182 234 200 226 218C212 248 202 278 204 304C206 330 220 348 244 354C270 360 298 350 314 328C330 306 336 276 334 248C332 220 324 194 316 176C312 166 310 158 310 150Z"/>
+  <path d="M312 146L344 156L312 166C310 158 310 152 312 146Z"/></g><circle cx="288" cy="146" r="5" fill="#5A6A57"/></svg>
+
+  <h1>Забыл пароль?</h1>
+  <p class="lead">Ничего страшного. Восстановим за минуту.</p>
+
+  <div id="step1">
+    <div class="field">
+      <label for="login">Никнейм или почта</label>
+      <input type="text" id="login" placeholder="как при входе" autocomplete="username">
+    </div>
+    <div class="btns"><button class="btn solid" id="send">Отправить код</button></div>
+  </div>
+
+  <div id="step2" class="hide">
+    <p class="lead">Код отправлен на <span class="masked" id="masked">почту</span></p>
+    <div class="field">
+      <label for="code">Код из письма</label>
+      <input type="text" id="code" class="code-input" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="one-time-code">
+    </div>
+    <div class="field">
+      <label for="pass">Новый пароль</label>
+      <input type="password" id="pass" placeholder="не короче 6 символов" autocomplete="new-password">
+    </div>
+    <div class="field">
+      <label for="pass2">Повтори пароль</label>
+      <input type="password" id="pass2" placeholder="ещё раз" autocomplete="new-password">
+    </div>
+    <div class="btns">
+      <button class="btn solid" id="reset">Сменить пароль</button>
+      <button class="btn ghost" id="resend">Отправить код ещё раз</button>
+    </div>
+  </div>
+
+  <div id="step3" class="hide">
+    <p class="lead" style="color:var(--ok)">Пароль обновлён 🤍 Теперь войди с новым паролем.</p>
+    <div class="btns"><a class="btn solid" href="/">Войти</a></div>
+  </div>
+
+  <div class="msg" id="msg"></div>
+  <div class="btns"><a class="btn ghost" href="/">← Назад ко входу</a></div>
+  <p class="foot">Никому не сообщай код. Мы никогда не спрашиваем его в чате.</p>
+</main>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);},m=$('msg');
+function say(h,k){m.className='msg on '+(k||'info');m.innerHTML=h;}
+function hush(){m.className='msg';}
+async function api(u,b){var r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});var d={};try{d=await r.json();}catch(e){}return{ok:r.ok,data:d};}
+var cooldown=0,timer=null;
+function tick(){
+  var b=$('resend');
+  if(cooldown>0){b.disabled=true;b.textContent='Отправить ещё раз через '+cooldown+' с';cooldown--;setTimeout(tick,1000);}
+  else{b.disabled=false;b.textContent='Отправить код ещё раз';}
+}
+async function sendCode(){
+  var login=$('login').value.trim();
+  if(!login){say('Введи никнейм или почту.','bad');return;}
+  var b=$('send');b.disabled=true;b.textContent='Отправляем…';
+  var r=await api('/api/forgot-password',{login:login});
+  b.disabled=false;b.textContent='Отправить код';
+  if(!r.ok){say(r.data.error||'Не удалось отправить.','bad');return;}
+  $('masked').textContent=r.data.email||'почту аккаунта (если он существует)';
+  if(r.data.devCode)say('Почта не настроена, код здесь: <code>'+r.data.devCode+'</code>','info');
+  else hush();
+  $('step1').classList.add('hide');$('step2').classList.remove('hide');
+  cooldown=r.data.resendIn||60;tick();
+  setTimeout(function(){$('code').focus();},300);
+}
+$('send').addEventListener('click',sendCode);
+$('resend').addEventListener('click',async function(){
+  if(cooldown>0)return;
+  var b=this;b.disabled=true;b.textContent='Отправляем…';
+  var r=await api('/api/forgot-password',{login:$('login').value.trim()});
+  if(!r.ok){say(r.data.error||'Не удалось отправить.','bad');b.disabled=false;b.textContent='Отправить код ещё раз';return;}
+  if(r.data.devCode)say('Код: <code>'+r.data.devCode+'</code>','info');else say('Код отправлен повторно.','ok');
+  cooldown=r.data.resendIn||60;tick();
+});
+$('reset').addEventListener('click',async function(){
+  hush();
+  var code=$('code').value.replace(/\D/g,'');
+  var p=$('pass').value,p2=$('pass2').value;
+  if(code.length!==6){say('Введи код из 6 цифр.','bad');return;}
+  if(p.length<6){say('Пароль — не короче 6 символов.','bad');return;}
+  if(p!==p2){say('Пароли не совпадают.','bad');return;}
+  var b=this;b.disabled=true;b.textContent='Меняем…';
+  var r=await api('/api/reset-password',{login:$('login').value.trim(),code:code,password:p});
+  b.disabled=false;b.textContent='Сменить пароль';
+  if(!r.ok){say(r.data.error||'Не удалось сменить.','bad');return;}
+  $('step2').classList.add('hide');$('step3').classList.remove('hide');hush();
+});
+})();
+</script>
+</body>
+</html>
