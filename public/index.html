@@ -19,9 +19,9 @@
       --text-dark: #EDEAE5;
       --text2-dark: #B8B5AE;
       
-      --accent: #A8BCA8; /* Твой светло-зеленый для кнопок */
+      --accent: #A8BCA8;
       --accent-hover: #BCCEBC;
-      --accent-text: #22261F; /* Текст на кнопках */
+      --accent-text: #22261F;
       
       --border-light: rgba(90,106,87,.15);
       --border-dark: rgba(220,216,204,.14);
@@ -34,7 +34,6 @@
       --radius-sm: 14px;
     }
 
-    /* СВЕТЛАЯ ТЕМА (ПО УМОЛЧАНИЮ) */
     [data-theme="light"] {
       --bg: var(--bg-light);
       --card: var(--card-light);
@@ -44,7 +43,6 @@
       --shadow: var(--shadow-light);
     }
 
-    /* ТЁМНАЯ ТЕМА (КАК НА ТВОИХ ФОТО) */
     [data-theme="dark"] {
       --bg: var(--bg-dark);
       --card: var(--card-dark);
@@ -88,7 +86,6 @@
       font-style: italic; font-family: 'Cormorant Garamond', serif; font-size: 20px;
     }
     
-    /* Карточка формы - КАК НА ТВОЕМ ФОТО */
     .auth-card {
       background: var(--card);
       border-radius: var(--radius-lg);
@@ -106,8 +103,8 @@
     input, select {
       width: 100%; padding: 16px 20px;
       border: 1px solid var(--border);
-      border-radius: var(--radius-md); /* Более скругленные как на фото */
-      background: rgba(128,128,128,.05); /* Легкий фон инпута */
+      border-radius: var(--radius-md);
+      background: rgba(128,128,128,.05);
       font-size: 15px; color: var(--text);
       transition: all .25s ease; font-family: inherit;
     }
@@ -120,10 +117,9 @@
       background: rgba(128,128,128,.1);
     }
     
-    /* ТВОИ КНОПКИ - ПИЛЮЛЯ */
     .btn {
       width: 100%; padding: 18px; border: none;
-      border-radius: 9999px; /* Полное скругление */
+      border-radius: 9999px;
       font-size: 16px; font-weight: 500; cursor: pointer; 
       transition: all .25s ease; margin-top: 12px; 
       font-family: inherit;
@@ -153,7 +149,6 @@
     .error-msg { color: #D49A9A; background: rgba(212,154,154,.1); }
     .success-msg { color: #8FB08F; background: rgba(143,176,143,.1); }
     
-    /* АВАТАР СЕКЦИЯ */
     .avatar-selector {
       margin-top: 30px; padding-top: 30px; border-top: 1px solid var(--border);
       text-align: center;
@@ -199,7 +194,6 @@
       box-shadow: 0 2px 8px rgba(0,0,0,.1);
     }
     
-    /* ПРЕВЬЮ АВАТАРА - КАК НА ФОТО */
     .avatar-preview {
       width: 100px; height: 100px; border-radius: 50%;
       background: linear-gradient(135deg, #5A6A57, #3A4A37);
@@ -342,7 +336,6 @@
   </div>
 
   <script>
-    // Переключение экранов
     function hideAll() {
       ['login-view','register-view','forgot-view','verify-view'].forEach(id => {
         const el = document.getElementById(id); if(el) el.classList.add('hidden');
@@ -356,7 +349,6 @@
       document.getElementById('verify-email-display').textContent = email;
     }
     
-    // Логика аватара (как было раньше)
     let selectedAvatarType = 'emoji';
     const avatarBgColors = ['#D9D3CC', '#B6ADA5', '#7B7167', '#5E6E5E', '#8B9A8B'];
     
@@ -401,7 +393,6 @@
       return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
     }
     
-    // API запросы
     document.getElementById('login-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('login-error'); errEl.classList.add('hidden');
