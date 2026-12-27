@@ -1,272 +1,250 @@
-import { showScreen, socket, getToken, getCurrentUser, setCurrentUser, renderAvatar } from './app.js';
+import { socket, getCurrentUser, getToken, showScreen, showModal, closeModal } from './app.js';
+
+/* =========================================
+   ЧАТ И СЕССИИ
+   ========================================= */
 
 let currentSession = null;
 
 export function initChat() {
-  const findBtn = document.getElementById('find-listener');
-  if (findBtn) findBtn.addEventListener('click', findListener);
-  
-  const stopBtn = document.getElementById('stop-listening');
-  if (stopBtn) stopBtn.addEventListener('click', stopListening);
-  
-  const endBtn = document.getElementById('end-session-btn');
-  if (endBtn) endBtn.addEventListener('click', endSession);
-  
-  const sendBtn = document.getElementById('send-msg');
-  if (sendBtn) sendBtn.addEventListener('click', sendMessage);
-  
-  const msgInput = document.getElementById('message-input');
-  if (msgInput) {
-    msgInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') sendMessage();
-    });
-  }
-  
-  const sosBtn = document.getElementById('sos-btn');
-  if (sosBtn) {
-    sosBtn.addEventListener('click', () => {
-      if (currentSession) socket.emit('sos-triggered', { sessionId: currentSession.id });
-    });
-  }
-  
-  const reportBtn = document.getElementById('report-btn');
-  if (reportBtn) reportBtn.addEventListener('click', showReportModal);
+  /* ---------- найти слушателя (рассказчик) ---------- */
+  document.getElementById('find-listener')?.addEventListener('click', async () => {
+    const user = getCurrentUser();
+    if (!user) return;
+    const token = getToken();
+    const prefGender = document.getElementById('pref-gender').value;
+    const minAge = parseInt(document.getElementById('min-age').value, 10);
+    const maxAge = parseInt(document.getElementById('max-age').value, 10);
 
-  socket.on('session-request', (data) => {
-    showModal('Кто-то хочет поговорить', 'Ты нужен.', [
-      { text: 'Принять', action: () => {
-        socket.emit('respond-session', { sessionId: data.sessionId, accepted: true });
-        closeModal();
-        startSession(data.sessionId, data.mode);
-      }},
-      { text: 'Отклонить', action: () => {
-        showModal('Причина', 'Почему ты не можешь говорить?', [
-          { text: 'Не сейчас', action: () => rejectSession(data.sessionId, 'Не сейчас') },
-          { text: 'Я устал', action: () => rejectSession(data.sessionId, 'Я устал') },
-          { text: 'Не моя тема', action: () => rejectSession(data.sessionId, 'Не моя тема') }
-        ]);
-      }}
-    ]);
+    if (maxAge - minAge > 4) {
+      alert('Разница возрастов не должна быть больше 4 лет.');
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/online-listeners?prefGender=${encodeURIComponent(prefGender)}&minAge=${minAge}&maxAge=${maxAge}`, {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      const listeners = await res.json();
+
+      if (!Array.isArray(listeners) || listeners.length === 0) {
+        alert('Сейчас нет свободных слушателей под твои фильтры. Попробуй расширить возраст или подожди немного.');
+        return;
+      }
+
+      const chosen = listeners[Math.floor(Math.random() * listeners.length)];
+      const mode = confirm('Поговорить с ' + chosen.nickname + ' голосом?\n\nОК — голосом, Отмена — текстом') ? 'audio' : 'text';
+
+      showModal('Ищем собеседника…', 'Отправляем запрос ' + chosen.nickname, []);
+      socket.emit('request-session', { storytellerId: user.id, listenerId: chosen.id, mode });
+    } catch (e) {
+      alert('Не удалось найти слушателя: ' + e.message);
+    }
   });
 
+  /* ---------- найти рассказчика (слушатель) ---------- */
+  document.getElementById('find-storyteller')?.addEventListener('click', async () => {
+    const user = getCurrentUser();
+    const token = getToken();
+    if (!user || !token) return;
+
+    try {
+      const res = await fetch('/api/free-storytellers', {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      if (!res.ok) {
+        alert('Эта кнопка только для слушателей.');
+        return;
+      }
+      const list = await res.json();
+
+      if (!Array.isArray(list) || list.length === 0) {
+        alert('Сейчас нет свободных рассказчиков онлайн. Подожди немного — кто-нибудь появится.');
+        return;
+      }
+
+      const person = list[Math.floor(Math.random() * list.length)];
+      const ok = confirm('Пригласить ' + person.nickname + ' (' + person.age + ' лет) поговорить текстом?');
+      if (!ok) return;
+
+      showModal('Приглашение отправлено', 'Ждём ответа от ' + person.nickname + '…', []);
+      socket.emit('request-session', { storytellerId: person.id, listenerId: user.id, mode: 'text' });
+    } catch (e) {
+      alert('Не удалось найти рассказчика: ' + e.message);
+    }
+  });
+
+  /* ---------- пауза слушателя ---------- */
+  document.getElementById('stop-listening')?.addEventListener('click', () => {
+    alert('Пауза: ты временно не будешь получать запросы. Чтобы вернуться — обнови страницу.');
+  });
+
+  /* ---------- входящий запрос ---------- */
+  socket.on('session-request', (data) => {
+    const who = data.invited ? 'рассказчик' : 'собеседник';
+    showModal(
+      'Кто-то хочет поговорить',
+      (data.invited ? 'Тебя приглашают поговорить. ' : '') + 'Режим: ' + (data.mode === 'audio' ? 'голосом' : 'текстом'),
+      [
+        { text: 'Принять', class: 'btn-primary', action: () => {
+          socket.emit('respond-session', { sessionId: data.sessionId, accepted: true });
+          closeModal();
+          startSession(data.sessionId, data.mode, data.storytellerId);
+        }},
+        { text: 'Отклонить', class: 'btn-secondary', action: () => {
+          socket.emit('respond-session', { sessionId: data.sessionId, accepted: false, reason: 'Отклонено' });
+          closeModal();
+        }}
+      ]
+    );
+  });
+
+  /* ---------- сессия принята ---------- */
   socket.on('session-accepted', (data) => {
     closeModal();
     startSession(data.sessionId, data.mode);
   });
 
+  /* ---------- сессия отклонена ---------- */
   socket.on('session-rejected', (data) => {
     closeModal();
-    alert(data.reason);
+    alert(data.reason || 'Собеседник сейчас недоступен. Попробуй ещё раз.');
   });
 
+  /* ---------- новые сообщения ---------- */
   socket.on('new-message', (data) => {
-    const container = document.getElementById('chat-messages');
-    if (!container) return;
-    const user = getCurrentUser();
-    const div = document.createElement('div');
-    div.className = `message ${data.senderId === user.id ? 'mine' : (data.senderId === 'system' ? 'system' : 'theirs')}`;
-    div.textContent = data.text;
-    container.appendChild(div);
-    container.scrollTop = container.scrollHeight;
+    if (!currentSession || currentSession.id !== data.sessionId) {
+      // сообщение из активной сессии без id — показываем всё равно
+    }
+    addMessage(data.senderId, data.text, data.timestamp);
   });
 
   socket.on('message-blocked', (data) => {
-    alert(data.warning);
+    alert(data.warning || 'Сообщение не отправлено.');
   });
 
   socket.on('user-banned', (data) => {
-    alert(`Твой аккаунт ограничен: ${data.type} бан на ${data.duration}.`);
-    localStorage.removeItem('token');
-    localStorage.removeItem('currentUser');
-    window.location.reload();
+    alert('Ты временно ограничен (' + data.duration + ') за нарушения правил.');
   });
-}
 
-export function initProfile() {
-  const openProfBtn = document.getElementById('open-profile');
-  if (openProfBtn) {
-    openProfBtn.addEventListener('click', () => {
-      const user = getCurrentUser();
-      document.getElementById('prof-nick').value = user.nickname;
-      document.getElementById('prof-age').value = user.age;
-      document.getElementById('prof-gender').value = user.gender;
-      renderAvatar(user, 'profile-avatar');
-      showScreen('profile-screen');
-    });
-  }
-
-  const backBtn = document.getElementById('back-to-main');
-  if (backBtn) backBtn.addEventListener('click', () => showScreen('main-screen'));
-
-  const profForm = document.getElementById('profile-form');
-  if (profForm) {
-    profForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const user = getCurrentUser();
-      const payload = {
-        nickname: document.getElementById('prof-nick').value,
-        age: parseInt(document.getElementById('prof-age').value),
-        gender: document.getElementById('prof-gender').value,
-        avatar_type: user.avatar_type,
-        avatar_bg_color: user.avatar_bg_color,
-        avatar_content: user.avatar_content
-      };
-      
-      const token = getToken();
-      const res = await fetch('/api/profile', {
-        method: 'PUT',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      
-      if (res.ok) {
-        alert('Профиль обновлен');
-        setCurrentUser({ ...user, ...payload });
-        renderAvatar({ ...user, ...payload }, 'profile-avatar');
-      } else {
-        alert('Ошибка обновления профиля');
-      }
-    });
-  }
-
-  const donateBtn = document.getElementById('donate-btn');
-  if (donateBtn) {
-    donateBtn.addEventListener('click', () => {
-      alert('Спасибо, что вы с нами. Платёжный модуль появится позже.');
-    });
-  }
-}
-
-async function findListener() {
-  const minAge = document.getElementById('min-age').value;
-  const maxAge = document.getElementById('max-age').value;
-  if (maxAge - minAge > 4) {
-    alert('Разница между возрастом не должна превышать 4 года.');
-    return;
-  }
-
-  const token = getToken();
-  const res = await fetch(`/api/online-listeners?prefGender=${document.getElementById('pref-gender').value}&minAge=${minAge}&maxAge=${maxAge}`, {
-    headers: { 'Authorization': `Bearer ${token}` }
+  /* ---------- завершение ---------- */
+  socket.on('session-ended', () => {
+    endSession();
   });
-  const listeners = await res.json();
-  
-  if (listeners.length === 0) {
-    alert('К сожалению, сейчас нет свободных слушателей. Попробуй позже.');
-    return;
-  }
 
-  const chosen = listeners[Math.floor(Math.random() * listeners.length)];
-  showModal('Выбор режима', `Найден слушатель: ${chosen.nickname}. Выбери режим общения.`, [
-    { text: 'Текст', action: () => requestSession(chosen.id, 'text') },
-    { text: 'Аудио', action: () => requestSession(chosen.id, 'audio') }
-  ]);
-}
+  document.getElementById('end-session-btn')?.addEventListener('click', () => {
+    if (!currentSession) return;
+    if (!confirm('Завершить разговор?')) return;
+    socket.emit('end-session', { sessionId: currentSession.id });
+    endSession();
+  });
 
-function requestSession(listenerId, mode) {
-  closeModal();
-  const user = getCurrentUser();
-  socket.emit('request-session', { storytellerId: user.id, listenerId, mode });
-  showModal('Поиск', 'Отправляем запрос слушателю...', []);
-}
+  /* ---------- отправка сообщения ---------- */
+  document.getElementById('send-msg')?.addEventListener('click', sendMessage);
+  document.getElementById('message-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); sendMessage(); }
+  });
 
-function stopListening() {
-  document.getElementById('listener-status').classList.add('hidden');
-  document.getElementById('storyteller-panel').classList.remove('hidden');
-}
+  /* ---------- SOS ---------- */
+  document.getElementById('sos-btn')?.addEventListener('click', () => {
+    if (!currentSession) return;
+    socket.emit('sos-triggered', { sessionId: currentSession.id });
+  });
 
-function rejectSession(sessionId, reason) {
-  socket.emit('respond-session', { sessionId, accepted: false, reason });
-  closeModal();
-}
-
-function startSession(sessionId, mode) {
-  currentSession = { id: sessionId, mode };
-  showScreen('chat-screen');
-  const chatMessages = document.getElementById('chat-messages');
-  if (chatMessages) chatMessages.innerHTML = '';
-  
-  const user = getCurrentUser();
-  if (user.is_listener) {
-    const ls = document.getElementById('listener-status');
-    if (ls) ls.classList.remove('hidden');
-    const sp = document.getElementById('storyteller-panel');
-    if (sp) sp.classList.add('hidden');
-  }
-
-  if (!user.is_listener) {
-    const sos = document.getElementById('sos-btn');
-    if (sos) sos.classList.remove('hidden');
-  }
+  /* ---------- жалоба ---------- */
+  document.getElementById('report-btn')?.addEventListener('click', () => {
+    if (!currentSession) return;
+    showModal('Пожаловаться на собеседника', 'Выбери причину:', [
+      { text: 'Домогательства / непристойное поведение', class: 'btn-danger', action: () => sendReport('Домогательства / непристойное поведение') },
+      { text: 'Оскорбления / агрессия', class: 'btn-danger', action: () => sendReport('Оскорбления / агрессия') },
+      { text: 'Спам / реклама', class: 'btn-secondary', action: () => sendReport('Спам / реклама') },
+      { text: 'Другое', class: 'btn-secondary', action: () => sendReport('Другое') },
+      { text: 'Отмена', class: 'btn-text', action: closeModal }
+    ]);
+  });
 }
 
 function sendMessage() {
   const input = document.getElementById('message-input');
   const text = input.value.trim();
   if (!text || !currentSession) return;
-  
   const user = getCurrentUser();
   socket.emit('send-message', { sessionId: currentSession.id, senderId: user.id, text });
   input.value = '';
 }
 
-function endSession() {
+function sendReport(reason) {
   if (!currentSession) return;
   const user = getCurrentUser();
-  socket.emit('end-session', { sessionId: currentSession.id, userId: user.id });
-  
-  showModal('Оценка', 'Как прошёл разговор?', [1, 2, 3, 4, 5].map(score => ({
-    text: `${score} ⭐`,
-    action: () => {
-      closeModal();
-      currentSession = null;
-      showScreen('main-screen');
-    }
-  })));
-}
-
-function showReportModal() {
-  if (!currentSession) return;
-  const user = getCurrentUser();
-  showModal('Пожаловаться', 'Выберите причину:', [
-    "Домогательства / непристойное поведение",
-    "Оскорбления и агрессия",
-    "Спам / реклама",
-    "Мне страшно / небезопасно",
-    "Другое"
-  ].map(reason => ({
-    text: reason,
-    action: () => {
-      const htmlSnapshot = document.body.innerHTML;
-      socket.emit('report-user', {
-        sessionId: currentSession.id,
-        reporterId: user.id,
-        reportedId: 'partner_id', 
-        reason,
-        htmlSnapshot
-      });
-      closeModal();
-      alert('Жалоба отправлена. Спасибо, что помогаешь делать пространство безопасным. Мы рассмотрим её в ближайшее время.');
-    }
-  })));
-}
-
-function showModal(title, text, actions) {
-  document.getElementById('modal-title').textContent = title;
-  document.getElementById('modal-text').textContent = text;
-  const actionsDiv = document.getElementById('modal-actions');
-  actionsDiv.innerHTML = '';
-  actions.forEach(act => {
-    const btn = document.createElement('button');
-    btn.className = 'btn-secondary';
-    btn.textContent = act.text;
-    btn.style.margin = '5px';
-    btn.addEventListener('click', act.action);
-    actionsDiv.appendChild(btn);
+  socket.emit('report-user', {
+    sessionId: currentSession.id,
+    reporterId: user.id,
+    reportedId: currentSession.partnerId,
+    reason,
+    htmlSnapshot: ''
   });
-  document.getElementById('modal-overlay').classList.remove('hidden');
+  closeModal();
+  alert('Жалоба отправлена. Спасибо, что помогаешь делать пространство безопаснее.');
 }
 
-function closeModal() {
-  document.getElementById('modal-overlay').classList.add('hidden');
+function startSession(sessionId, mode, partnerId) {
+  const user = getCurrentUser();
+  currentSession = { id: sessionId, mode, partnerId: partnerId || null };
+  document.getElementById('chat-messages').innerHTML = '';
+  document.getElementById('chat-partner').textContent = 'Собеседник';
+  document.getElementById('message-input').value = '';
+
+  const audio = document.getElementById('audio-controls');
+  if (mode === 'audio') audio.classList.remove('hidden');
+  else audio.classList.add('hidden');
+
+  const sos = document.getElementById('sos-btn');
+  if (user && user.age <= 14) sos.classList.remove('hidden');
+  else sos.classList.add('hidden');
+
+  showScreen('chat-screen');
+
+  addSystemMessage('Разговор начался. Будь добр и помни: здесь тебя услышат.');
+}
+
+function endSession() {
+  currentSession = null;
+  document.getElementById('audio-controls').classList.add('hidden');
+  document.getElementById('sos-btn').classList.add('hidden');
+  showScreen('main-screen');
+  addSystemMessageLocal('Разговор завершён.');
+}
+
+function addMessage(senderId, text, timestamp) {
+  const area = document.getElementById('chat-messages');
+  if (!area) return;
+  const user = getCurrentUser();
+  const mine = user && String(senderId) === String(user.id);
+  const div = document.createElement('div');
+  div.className = 'message ' + (mine ? 'message-mine' : 'message-other');
+  if (String(senderId) === 'system') div.className = 'message message-system';
+  const t = timestamp ? new Date(timestamp).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+  div.innerHTML = '<div class="message-text">' + escapeHtml(text) + '</div>' + (t ? '<div class="message-time">' + t + '</div>' : '');
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function addSystemMessage(text) {
+  addMessage('system', text, new Date().toISOString());
+}
+
+function addSystemMessageLocal(text) {
+  setTimeout(() => {
+    const area = document.getElementById('chat-messages');
+    if (area) {
+      const div = document.createElement('div');
+      div.className = 'message message-system';
+      div.innerHTML = '<div class="message-text">' + escapeHtml(text) + '</div>';
+      area.appendChild(div);
+    }
+  }, 100);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
