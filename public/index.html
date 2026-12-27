@@ -3,356 +3,277 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#5A6A57">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="application-name" content="Слушатель">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Слушатель">
-  <meta name="format-detection" content="telephone=no">
-  <meta name="description" content="Анонимное пространство, где подростки могут выговориться и быть услышанными">
-  <title>Слушатель — пространство, где тебя услышат</title>
-  <link rel="manifest" href="/manifest.json">
-
-  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-  <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152.png">
-  <link rel="apple-touch-icon" sizes="120x120" href="/icons/icon-120.png">
-  <link rel="mask-icon" href="/icons/icon.svg" color="#DCD8CC">
-  <meta name="msapplication-TileColor" content="#5A6A57">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-  <link rel="stylesheet" href="/css/wake.css">
-  <link rel="stylesheet" href="/css/style.css">
-
-  <script defer src="/socket.io/socket.io.js"></script>
-  <script defer src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-  <script defer src="/js/pwa.js"></script>
+  <title>Слушатель</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#F4F1EC;--card:#FFFFFF;--text:#2C2C2C;--text2:#7B7167;--accent:#5A6A57;--accent-hover:#4A5A47;--border:rgba(90,106,87,.15);--shadow:0 4px 20px rgba(0,0,0,.08)}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+    .container{width:100%;max-width:420px}
+    .logo{text-align:center;margin-bottom:30px}
+    .logo img{width:60px;height:60px;border-radius:16px}
+    h1{font-family:'Cormorant Garamond',serif;font-size:32px;text-align:center;color:var(--accent);margin-bottom:8px}
+    .subtitle{text-align:center;color:var(--text2);font-size:14px;margin-bottom:30px}
+    .form-group{margin-bottom:16px}
+    label{display:block;font-size:13px;color:var(--text2);margin-bottom:6px}
+    input,select{width:100%;padding:14px 16px;border:1.5px solid var(--border);border-radius:12px;background:var(--card);font-size:15px;color:var(--text);transition:border-color .2s}
+    input:focus,select:focus{outline:none;border-color:var(--accent)}
+    .btn{width:100%;padding:14px;border:none;border-radius:12px;font-size:15px;font-weight:500;cursor:pointer;transition:all .2s;margin-top:8px}
+    .btn-primary{background:var(--accent);color:white}
+    .btn-primary:hover{background:var(--accent-hover);transform:translateY(-1px)}
+    .btn-secondary{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+    .btn-text{background:none;border:none;color:var(--text2);font-size:14px;cursor:pointer;padding:8px;text-decoration:underline}
+    .toggle-link{display:block;text-align:center;margin-top:16px;color:var(--text2);font-size:14px}
+    .toggle-link span{color:var(--accent);cursor:pointer;font-weight:500;text-decoration:underline}
+    .hidden{display:none!important}
+    .error-msg{color:#D49A9A;font-size:13px;margin-top:8px;text-align:center}
+    .success-msg{color:#8FB08F;font-size:13px;margin-top:8px;text-align:center}
+    .avatar-preview{width:80px;height:80px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:32px;color:white;margin:10px auto}
+    @media(max-width:480px){h1{font-size:28px}.container{padding:0 10px}}
+  </style>
 </head>
 <body>
+  <div class="container">
+    <div class="logo"><img src="/icons/icon.svg" alt="Логотип"></div>
+    <h1>Слушатель</h1>
+    <p class="subtitle">Пространство, где тебя услышат</p>
 
-  <div id="wake" data-state="probing" role="status" aria-live="polite">
-    <div class="wake-bg" aria-hidden="true">
-      <span class="aurora a1"></span><span class="aurora a2"></span><span class="aurora a3"></span>
-      <span class="motes"></span><span class="grain"></span>
-    </div>
-    <button id="wake-sound" class="wake-sound" type="button" aria-pressed="false" aria-label="Звук дыхания">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
-        <line class="off-slash" x1="3" y1="21" x2="21" y2="3"/>
-      </svg>
-      <span>Звук выкл</span>
-    </button>
-    <div class="wake-card">
-      <div class="wake-orb-wrap">
-        <svg class="wake-ring" viewBox="0 0 120 120" aria-hidden="true">
-          <defs><linearGradient id="wakeGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#5E6E5E"/><stop offset="55%" stop-color="#A8BCA8"/><stop offset="100%" stop-color="#D9D3CC"/>
-          </linearGradient></defs>
-          <circle class="track" cx="60" cy="60" r="54"/><circle class="bar" cx="60" cy="60" r="54"/>
-        </svg>
-        <div class="wake-orb"><img class="wake-bird" src="/icons/icon.svg" alt="" aria-hidden="true"></div>
-      </div>
-      <span class="wake-phase">Вдох · 4</span>
-      <p class="wake-eyebrow">Слушатель</p>
-      <h1 class="wake-title">Пробуждаем пространство</h1>
-      <p class="wake-lead">Сервер засыпает, когда никто не пишет. Сейчас он проснётся — обычно это меньше минуты. Пока — подыши вместе с кругом.</p>
-      <div class="wake-meter"><div class="wake-meter-fill"></div></div>
-      <div class="wake-meta"><span id="wake-elapsed">0 с</span><span class="dot" aria-hidden="true"></span><span id="wake-status">устанавливаем связь</span></div>
-      <p class="wake-phrase">Ты не один. Здесь тебя услышат.</p>
-      <div class="wake-actions">
-        <button id="wake-retry" class="wake-btn ghost" type="button">Проверить снова</button>
-        <a id="wake-call" class="wake-btn danger" href="tel:88002000122">📞 8-800-2000-122</a>
-        <button id="wake-enter" class="wake-btn solid" type="button">Войти</button>
-      </div>
-      <p class="wake-foot">Бесплатно, круглосуточно, анонимно. Экстренные службы — <b>112</b>. «Слушатель» не заменяет помощь психолога или врача.</p>
-    </div>
-  </div>
-
-  <div id="splash-screen">
-    <div class="splash-content">
-      <img class="splash-bird" src="/icons/icon.svg" alt="">
-      <h1 class="splash-title">Слушатель</h1>
-      <p class="splash-subtitle">Пространство, где тебя услышат</p>
-      <div class="splash-loader"><span></span><span></span><span></span></div>
-    </div>
-  </div>
-
-  <script src="/js/boot.js"></script>
-
-  <div id="app">
-
-    <div id="install-prompt" class="hidden">
-      <div class="install-content">
-        <img class="install-icon-img" src="/icons/icon.svg" alt="">
-        <div class="install-text">
-          <strong>Установи «Слушатель»</strong>
-          <span>Работает как приложение, даже без интернета</span>
+    <!-- ФОРМА ВХОДА -->
+    <div id="login-view">
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-nick">Никнейм или почта</label>
+          <input type="text" id="login-nick" required autocomplete="username">
         </div>
-        <button id="install-btn" class="btn-primary">Установить</button>
-        <button id="install-dismiss" class="btn-text">Позже</button>
-      </div>
+        <div class="form-group">
+          <label for="login-pass">Пароль</label>
+          <input type="password" id="login-pass" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn btn-primary">Войти</button>
+        <p class="toggle-link">Нет аккаунта? <span onclick="showRegister()">Создать</span></p>
+        <p class="toggle-link"><span onclick="showForgot()">Забыл пароль?</span></p>
+        <div id="login-error" class="error-msg hidden"></div>
+      </form>
     </div>
 
-    <div id="drawer-overlay" class="hidden"></div>
-    <aside id="drawer" class="hidden">
-      <button id="drawer-close-btn" class="drawer-close-btn" aria-label="Закрыть меню">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-      </button>
-      <div class="drawer-profile">
-        <div id="drawer-avatar" class="avatar-medium"></div>
-        <h3 id="drawer-nick" class="drawer-nick">Никнейм</h3>
-        <p id="drawer-date" class="drawer-date">С нами с ...</p>
-        <span id="drawer-badge" class="drawer-badge hidden">Слушатель ✓</span>
-      </div>
-      <div class="drawer-divider"></div>
-      <nav class="drawer-nav">
-        <button class="drawer-item" data-modal="profile">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span>Мой профиль</span>
-        </button>
-        <button class="drawer-item" data-modal="settings">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span>Настройки</span>
-        </button>
-        <button class="drawer-item" data-modal="donate">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-          <span>Поддержать проект</span>
-        </button>
-        <button class="drawer-item" data-modal="rules">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>Правила и безопасность</span>
-        </button>
-        <button class="drawer-item" data-modal="about">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span>О проекте</span>
-        </button>
-      </nav>
-      <div class="drawer-footer"><p>Сделано с заботой. © 2026 Слушатель</p></div>
-    </aside>
-
-    <section id="auth-screen" class="screen active">
-      <div class="auth-container">
-        <img class="auth-bird" src="/icons/icon.svg" alt="Слушатель">
-        <h1 class="app-title">Слушатель</h1>
-        <p class="subtitle">Пространство, где тебя услышат</p>
-
-        <form id="login-form">
-          <input type="text" id="login-nick" placeholder="Никнейм или почта" required autocomplete="username">
-          <input type="password" id="login-pass" placeholder="Пароль" required autocomplete="current-password">
-          <button type="submit" class="btn-primary">Войти</button>
-        </form>
-
-        <p class="toggle-auth">Нет аккаунта? <span id="show-register" tabindex="0" role="button">Создать</span></p>
-
-        <form id="register-form" class="hidden">
-          <input type="text" id="reg-nick" placeholder="Никнейм (3-20 символов)" required maxlength="20" autocomplete="username">
-          <input type="email" id="reg-email" placeholder="Почта для подтверждения" required maxlength="254" autocomplete="email" inputmode="email">
-          <p class="field-note">Почта нужна только для подтверждения. Другие пользователи её не увидят.</p>
-          <input type="number" id="reg-age" placeholder="Возраст (11-19)" min="11" max="19" required>
+    <!-- ФОРМА РЕГИСТРАЦИИ -->
+    <div id="register-view" class="hidden">
+      <form id="register-form">
+        <div class="form-group">
+          <label for="reg-nick">Никнейм (3–20 символов)</label>
+          <input type="text" id="reg-nick" required maxlength="20">
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Почта для подтверждения</label>
+          <input type="email" id="reg-email" required>
+        </div>
+        <div class="form-group">
+          <label for="reg-age">Возраст (11–19)</label>
+          <input type="number" id="reg-age" min="11" max="19" required>
+        </div>
+        <div class="form-group">
+          <label for="reg-gender">Пол</label>
           <select id="reg-gender" required>
-            <option value="" disabled selected>Выберите пол</option>
+            <option value="">Выберите пол</option>
             <option value="Мужской">Мужской</option>
             <option value="Женский">Женский</option>
             <option value="Не указывать">Не указывать</option>
           </select>
-          <input type="password" id="reg-pass" placeholder="Пароль (от 6 символов)" required minlength="6" autocomplete="new-password">
-
-          <div id="avatar-selector">
-            <h3>Выберите аватар</h3>
-            <div class="avatar-type-toggle">
-              <button type="button" class="avatar-type-btn active" data-type="emoji">Эмодзи</button>
-              <button type="button" class="avatar-type-btn" data-type="letter">Буква</button>
-              <button type="button" class="avatar-type-btn" data-type="auto">Случайный</button>
-            </div>
-            <div id="avatar-customizer" class="hidden">
-              <div class="avatar-content-input-wrapper">
-                <input type="text" id="avatar-content" placeholder="🌸" maxlength="2">
-              </div>
-            </div>
-            <div class="avatar-color-slider">
-              <label class="slider-label" for="avatar-bg">Цвет фона</label>
-              <input type="range" id="avatar-bg" min="0" max="4" step="1" value="0">
-              <div class="color-preview-dots">
-                <span style="background:#D9D3CC"></span><span style="background:#B6ADA5"></span>
-                <span style="background:#7B7167"></span><span style="background:#5E6E5E"></span><span style="background:#8B9A8B"></span>
-              </div>
-            </div>
-            <div id="avatar-preview" class="avatar-preview"></div>
-          </div>
-
-          <button type="submit" class="btn-primary">Зарегистрироваться</button>
-        </form>
-      </div>
-    </section>
-
-    <section id="verify-screen" class="screen hidden">
-      <div class="verify-wrap">
-        <div class="card verify-card">
-          <div class="verify-icon" aria-hidden="true">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="2" y="4" width="20" height="16" rx="4"/><path d="m3 7 9 6 9-6"/>
-            </svg>
-          </div>
-          <h2>Проверь почту</h2>
-          <p class="verify-lead">Мы отправили письмо с кодом на<br><b id="verify-email-label">—</b></p>
-          <p class="verify-hint" id="verify-hint">Проверь входящие и папку «Спам».</p>
-
-          <div class="code-row" role="group" aria-label="Код из шести цифр">
-            <input class="code-cell" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Цифра 1">
-            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 2">
-            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 3">
-            <span class="code-gap" aria-hidden="true"></span>
-            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 4">
-            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 5">
-            <input class="code-cell" type="text" inputmode="numeric" maxlength="1" aria-label="Цифра 6">
-          </div>
-
-          <p class="verify-life" id="verify-life">Код действует ещё 15:00</p>
-          <p class="verify-error hidden" id="verify-error" role="alert"></p>
-          <p class="verify-dev hidden" id="verify-dev"></p>
-
-          <button type="button" id="verify-submit" class="btn-primary">Подтвердить</button>
-          <button type="button" id="verify-resend" class="btn-secondary">Отправить код ещё раз</button>
-          <button type="button" id="verify-back" class="btn-text center-btn">← Изменить почту</button>
-
-          <p class="verify-foot">Никому не сообщай этот код. Мы никогда не спрашиваем его в чате.</p>
         </div>
-      </div>
-    </section>
-
-    <section id="main-screen" class="screen hidden">
-      <header class="main-header">
-        <div class="header-left">
-          <button id="drawer-toggle" class="hamburger-btn" aria-label="Открыть меню"><span></span><span></span><span></span></button>
-          <img class="header-bird" src="/icons/icon.svg" alt="">
-          <span class="app-title-small">Слушатель</span>
+        <div class="form-group">
+          <label for="reg-pass">Пароль (от 6 символов)</label>
+          <input type="password" id="reg-pass" required minlength="6">
         </div>
-        <div class="header-right">
-          <button id="theme-toggle" class="btn-icon" aria-label="Переключить тему">
-            <svg class="icon-sun" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-            <svg class="icon-moon hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-          </button>
-          <div id="user-avatar-header" class="avatar-small"></div>
-          <span id="user-nick-header" class="user-nick">Ник</span>
-          <button id="logout-btn" class="btn-text">Выйти</button>
+        <button type="submit" class="btn btn-primary">Зарегистрироваться</button>
+        <p class="toggle-link">Уже есть аккаунт? <span onclick="showLogin()">Войти</span></p>
+        <div id="register-error" class="error-msg hidden"></div>
+        <div id="register-success" class="success-msg hidden"></div>
+      </form>
+    </div>
+
+    <!-- ФОРМА ЗАБЫЛИ ПАРОЛЬ -->
+    <div id="forgot-view" class="hidden">
+      <form id="forgot-form">
+        <p style="text-align:center;color:var(--text2);margin-bottom:20px;">Введи никнейм или почту — мы отправим код для сброса.</p>
+        <div class="form-group">
+          <label for="forgot-login">Никнейм или почта</label>
+          <input type="text" id="forgot-login" required>
         </div>
-      </header>
+        <button type="submit" class="btn btn-primary">Отправить код</button>
+        <p class="toggle-link"><span onclick="showLogin()">← Назад ко входу</span></p>
+        <div id="forgot-error" class="error-msg hidden"></div>
+        <div id="forgot-success" class="success-msg hidden"></div>
+      </form>
+    </div>
 
-      <div id="dashboard">
-        <div id="listener-status" class="card hidden">
-          <h2>Ты: Слушатель</h2>
-          <p>Ожидаем того, кому ты нужен — или найди сам.</p>
-          <div class="listener-actions">
-            <button id="find-storyteller" class="btn-primary">Найти рассказчика</button>
-            <button id="stop-listening" class="btn-secondary">Пауза</button>
-          </div>
-        </div>
-
-        <div id="storyteller-panel" class="card">
-          <h2>Мне нужно выговориться</h2>
-          <div class="filters">
-            <select id="pref-gender">
-              <option value="Любой">Любой пол</option><option value="Мужской">Мужской</option><option value="Женский">Женский</option>
-            </select>
-            <div class="age-range">
-              <label>Возраст собеседника</label>
-              <div class="age-selectors">
-                <div class="age-select-group">
-                  <span class="age-label">От</span>
-                  <select id="min-age">
-                    <option value="11">11</option><option value="12">12</option><option value="13">13</option>
-                    <option value="14">14</option><option value="15">15</option><option value="16">16</option>
-                    <option value="17">17</option><option value="18">18</option><option value="19">19</option>
-                  </select>
-                </div>
-                <span class="age-separator">—</span>
-                <div class="age-select-group">
-                  <span class="age-label">До</span>
-                  <select id="max-age">
-                    <option value="11">11</option><option value="12">12</option><option value="13">13</option>
-                    <option value="14">14</option><option value="15" selected>15</option><option value="16">16</option>
-                    <option value="17">17</option><option value="18">18</option><option value="19">19</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </div>
-          <button id="find-listener" class="btn-primary">Найти слушателя</button>
-        </div>
-
-        <div class="card">
-          <h2>Стать слушателем</h2>
-          <p>Пройди мини-курс и тест, чтобы помогать другим.</p>
-          <button id="start-course" class="btn-secondary">Начать обучение</button>
-        </div>
-
-        <button id="open-profile" class="btn-text center-btn">Настройки профиля</button>
+    <!-- ЭКРАН КОДА -->
+    <div id="verify-view" class="hidden">
+      <p style="text-align:center;color:var(--text2);margin-bottom:20px;">Мы отправили код на <b id="verify-email-display"></b></p>
+      <div class="form-group">
+        <label for="verify-code">Код из письма</label>
+        <input type="text" id="verify-code" maxlength="6" placeholder="••••••" style="text-align:center;font-size:24px;letter-spacing:.3em">
       </div>
-    </section>
-
-    <section id="course-screen" class="screen hidden"><div id="course-content" class="card course-slide"></div></section>
-    <section id="test-screen" class="screen hidden"><div id="test-content" class="card"></div></section>
-
-    <section id="chat-screen" class="screen hidden">
-      <header class="chat-header">
-        <button id="end-session-btn" class="btn-danger btn-sm">Завершить</button>
-        <span id="chat-partner" class="chat-partner-name">Собеседник</span>
-        <button id="report-btn" class="btn-icon" title="Пожаловаться" aria-label="Пожаловаться">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-        </button>
-      </header>
-      <div id="chat-messages" class="chat-area"></div>
-      <div id="chat-input-area">
-        <button id="sos-btn" class="btn-sos hidden">SOS</button>
-        <input type="text" id="message-input" placeholder="Напиши сообщение..." autocomplete="off">
-        <button id="send-msg" class="btn-primary btn-icon-send" aria-label="Отправить">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-        </button>
-      </div>
-      <div id="audio-controls" class="hidden">
-        <button id="toggle-mic" class="btn-secondary">Микрофон: Вкл</button>
-        <audio id="remote-audio" autoplay></audio>
-      </div>
-    </section>
-
-    <section id="profile-screen" class="screen hidden">
-      <header class="profile-header">
-        <button id="back-to-main" class="btn-text">← Назад</button>
-        <h2>Профиль</h2>
-      </header>
-      <div class="card">
-        <div id="profile-avatar" class="avatar-large"></div>
-        <form id="profile-form">
-          <input type="text" id="prof-nick" placeholder="Никнейм" required>
-          <input type="number" id="prof-age" placeholder="Возраст" min="11" max="19" required>
-          <select id="prof-gender" required>
-            <option value="Мужской">Мужской</option><option value="Женский">Женский</option><option value="Не указывать">Не указывать</option>
-          </select>
-          <button type="submit" class="btn-primary">Сохранить</button>
-        </form>
-        <hr class="divider">
-        <button id="donate-btn" class="btn-primary">Поддержать проект</button>
-      </div>
-    </section>
-
-    <div id="modal-overlay" class="hidden">
-      <div id="modal-content" class="card modal-card">
-        <button id="modal-close-btn" class="modal-close-btn" aria-label="Закрыть">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-        <h3 id="modal-title"></h3>
-        <div id="modal-body"></div>
-        <div id="modal-actions"></div>
-      </div>
+      <button id="verify-submit" class="btn btn-primary">Подтвердить</button>
+      <p class="toggle-link"><span onclick="resendCode()">Отправить ещё раз</span></p>
+      <p class="toggle-link"><span onclick="showLogin()">← Назад</span></p>
+      <div id="verify-error" class="error-msg hidden"></div>
     </div>
   </div>
 
-  <script type="module" src="/js/app.js"></script>
+  <script>
+    // ---------- Переключение экранов ----------
+    function showLogin() { hideAll(); document.getElementById('login-view').classList.remove('hidden'); }
+    function showRegister() { hideAll(); document.getElementById('register-view').classList.remove('hidden'); }
+    function showForgot() { hideAll(); document.getElementById('forgot-view').classList.remove('hidden'); }
+    function showVerify(email) { 
+      hideAll(); 
+      document.getElementById('verify-view').classList.remove('hidden');
+      document.getElementById('verify-email-display').textContent = email;
+    }
+    function hideAll() {
+      ['login-view','register-view','forgot-view','verify-view'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+    }
+
+    // ---------- Вход ----------
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hidden');
+      
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nickname: document.getElementById('login-nick').value.trim(),
+            password: document.getElementById('login-pass').value
+          })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) throw new Error(data.error || 'Ошибка входа');
+        
+        if (data.needVerification) {
+          showVerify(data.email);
+          return;
+        }
+        
+        localStorage.setItem('slushatel_token', data.token);
+        location.href = '/main.html';
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    // ---------- Регистрация ----------
+    document.getElementById('register-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('register-error');
+      const sucEl = document.getElementById('register-success');
+      errEl.classList.add('hidden'); sucEl.classList.add('hidden');
+      
+      try {
+        const res = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nickname: document.getElementById('reg-nick').value.trim(),
+            email: document.getElementById('reg-email').value.trim(),
+            age: parseInt(document.getElementById('reg-age').value),
+            gender: document.getElementById('reg-gender').value,
+            password: document.getElementById('reg-pass').value
+          })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) throw new Error(data.error || 'Ошибка регистрации');
+        
+        if (data.needVerification) {
+          showVerify(data.email);
+          return;
+        }
+        
+        sucEl.textContent = 'Аккаунт создан! Войди.';
+        sucEl.classList.remove('hidden');
+        setTimeout(showLogin, 2000);
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    // ---------- Забыл пароль ----------
+    document.getElementById('forgot-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('forgot-error');
+      const sucEl = document.getElementById('forgot-success');
+      errEl.classList.add('hidden'); sucEl.classList.add('hidden');
+      
+      try {
+        const res = await fetch('/api/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login: document.getElementById('forgot-login').value.trim() })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) throw new Error(data.error || 'Ошибка');
+        
+        sucEl.textContent = 'Код отправлен на почту аккаунта (если он существует).';
+        sucEl.classList.remove('hidden');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    // ---------- Подтверждение кода ----------
+    let pendingEmail = null;
+    document.getElementById('verify-submit').addEventListener('click', async () => {
+      const code = document.getElementById('verify-code').value.replace(/\D/g,'');
+      const email = document.getElementById('verify-email-display').textContent;
+      const errEl = document.getElementById('verify-error');
+      errEl.classList.add('hidden');
+      
+      if (code.length !== 6) { errEl.textContent='Введи 6 цифр'; errEl.classList.remove('hidden'); return; }
+      
+      try {
+        const res = await fetch('/api/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) throw new Error(data.error || 'Неверный код');
+        
+        localStorage.setItem('slushatel_token', data.token);
+        location.href = '/main.html';
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    });
+
+    function resendCode() {
+      const email = document.getElementById('verify-email-display').textContent;
+      fetch('/api/resend-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      }).then(r=>r.json()).then(d=>alert(d.sent?'Новый код отправлен':'Ошибка'));
+    }
+
+    // Автопоказ экрана при загрузке
+    if (localStorage.getItem('slushatel_token')) {
+      location.href = '/main.html';
+    } else {
+      showLogin();
+    }
+  </script>
 </body>
 </html>
