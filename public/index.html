@@ -4,72 +4,297 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Слушатель</title>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  
+  <!-- Шрифты -->
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+  
   <style>
-    :root{--bg:#F4F1EC;--card:#FFFFFF;--text:#2C2C2C;--text2:#7B7167;--accent:#5A6A57;--accent-hover:#4A5A47;--border:rgba(90,106,87,.15);--shadow:0 4px 20px rgba(0,0,0,.08)}
-    *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-    .container{width:100%;max-width:420px}
-    .logo{text-align:center;margin-bottom:30px}
-    .logo img{width:60px;height:60px;border-radius:16px}
-    h1{font-family:'Cormorant Garamond',serif;font-size:32px;text-align:center;color:var(--accent);margin-bottom:8px}
-    .subtitle{text-align:center;color:var(--text2);font-size:14px;margin-bottom:30px}
-    .form-group{margin-bottom:16px}
-    label{display:block;font-size:13px;color:var(--text2);margin-bottom:6px}
-    input,select{width:100%;padding:14px 16px;border:1.5px solid var(--border);border-radius:12px;background:var(--card);font-size:15px;color:var(--text);transition:border-color .2s}
-    input:focus,select:focus{outline:none;border-color:var(--accent)}
-    .btn{width:100%;padding:14px;border:none;border-radius:12px;font-size:15px;font-weight:500;cursor:pointer;transition:all .2s;margin-top:8px}
-    .btn-primary{background:var(--accent);color:white}
-    .btn-primary:hover{background:var(--accent-hover);transform:translateY(-1px)}
-    .btn-secondary{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
-    .btn-text{background:none;border:none;color:var(--text2);font-size:14px;cursor:pointer;padding:8px;text-decoration:underline}
-    .toggle-link{display:block;text-align:center;margin-top:16px;color:var(--text2);font-size:14px}
-    .toggle-link span{color:var(--accent);cursor:pointer;font-weight:500;text-decoration:underline}
-    .hidden{display:none!important}
-    .error-msg{color:#D49A9A;font-size:13px;margin-top:8px;text-align:center}
-    .success-msg{color:#8FB08F;font-size:13px;margin-top:8px;text-align:center}
-    .avatar-preview{width:80px;height:80px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:32px;color:white;margin:10px auto}
-    @media(max-width:480px){h1{font-size:28px}.container{padding:0 10px}}
+    :root {
+      --bg: #F4F1EC;
+      --card: #FFFFFF;
+      --text: #2C2C2C;
+      --text2: #7B7167;
+      --accent: #5A6A57;
+      --accent-hover: #4A5A47;
+      --accent-light: #A8BCA8;
+      --border: rgba(90,106,87,.15);
+      --shadow: 0 4px 20px rgba(0,0,0,.08);
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+    }
+    
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      position: relative;
+      overflow-x: hidden;
+    }
+    
+    /* Декоративный фон */
+    .bg-decor {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+    }
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.3;
+      animation: float 20s infinite ease-in-out;
+    }
+    .blob:nth-child(1) { width: 40vw; height: 40vw; left: -10vw; top: -10vw; background: radial-gradient(circle, var(--accent-light), transparent); }
+    .blob:nth-child(2) { width: 30vw; height: 30vw; right: -5vw; bottom: 10vw; background: radial-gradient(circle, #D9D3CC, transparent); animation-delay: -5s; }
+    
+    @keyframes float {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(20px, 30px) scale(1.05); }
+    }
+    
+    .container {
+      width: 100%;
+      max-width: 440px;
+      position: relative;
+      z-index: 1;
+    }
+    
+    .logo-wrap {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .logo-img {
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      box-shadow: 0 8px 24px rgba(90,106,87,.2);
+      transition: transform .3s ease;
+    }
+    .logo-img:hover { transform: rotate(-3deg) scale(1.05); }
+    
+    h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 36px;
+      color: var(--accent);
+      margin-top: 12px;
+      letter-spacing: -0.5px;
+    }
+    
+    .subtitle {
+      color: var(--text2);
+      font-size: 15px;
+      margin-top: 8px;
+      font-weight: 300;
+    }
+    
+    /* Карточка формы */
+    .auth-card {
+      background: var(--card);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      animation: slideUp .6s cubic-bezier(.22,1,.36,1) both;
+    }
+    
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .form-group {
+      margin-bottom: 20px;
+    }
+    
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--text2);
+      margin-bottom: 8px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+    }
+    
+    input, select {
+      width: 100%;
+      padding: 14px 16px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: rgba(255,255,255,.6);
+      font-size: 15px;
+      color: var(--text);
+      transition: all .2s ease;
+      font-family: inherit;
+    }
+    
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: white;
+      box-shadow: 0 0 0 4px rgba(90,106,87,.08);
+    }
+    
+    .btn {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all .2s ease;
+      margin-top: 8px;
+      font-family: inherit;
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent) 100%);
+      color: white;
+      box-shadow: 0 4px 12px rgba(90,106,87,.2);
+    }
+    
+    .btn-primary::after {
+      content: '';
+      position: absolute;
+      top: 0; left: -100%;
+      width: 100%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent);
+      transition: left .5s;
+    }
+    
+    .btn-primary:hover::after { left: 100%; }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(90,106,87,.3); }
+    .btn-primary:active { transform: translateY(0); }
+    
+    .toggle-link {
+      text-align: center;
+      margin-top: 24px;
+      color: var(--text2);
+      font-size: 14px;
+    }
+    
+    .toggle-link span {
+      color: var(--accent);
+      cursor: pointer;
+      font-weight: 500;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      transition: color .2s;
+    }
+    
+    .toggle-link span:hover { color: var(--accent-hover); }
+    
+    .hidden { display: none !important; }
+    
+    .error-msg {
+      color: #D49A9A;
+      font-size: 13px;
+      margin-top: 12px;
+      text-align: center;
+      padding: 10px;
+      background: rgba(212,154,154,.1);
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(212,154,154,.2);
+    }
+    
+    .success-msg {
+      color: #8FB08F;
+      font-size: 13px;
+      margin-top: 12px;
+      text-align: center;
+      padding: 10px;
+      background: rgba(143,176,143,.1);
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(143,176,143,.2);
+    }
+    
+    /* Аватар превью */
+    .avatar-preview {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent-light), var(--accent));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      color: white;
+      margin: 16px auto 0;
+      box-shadow: 0 4px 12px rgba(90,106,87,.15);
+      border: 3px solid white;
+      transition: transform .3s;
+    }
+    
+    .avatar-preview:hover { transform: scale(1.05); }
+    
+    @media (max-width: 480px) {
+      h1 { font-size: 30px; }
+      .auth-card { padding: 24px 20px; }
+      .container { padding: 0 10px; }
+    }
   </style>
 </head>
 <body>
+
+  <!-- Декоративный фон -->
+  <div class="bg-decor">
+    <div class="blob"></div>
+    <div class="blob"></div>
+  </div>
+
   <div class="container">
-    <div class="logo"><img src="/icons/icon.svg" alt="Логотип"></div>
-    <h1>Слушатель</h1>
-    <p class="subtitle">Пространство, где тебя услышат</p>
+    <div class="logo-wrap">
+      <img src="/icons/icon.svg" alt="Логотип" class="logo-img">
+      <h1>Слушатель</h1>
+      <p class="subtitle">Пространство, где тебя услышат</p>
+    </div>
 
     <!-- ФОРМА ВХОДА -->
-    <div id="login-view">
+    <div id="login-view" class="auth-card">
       <form id="login-form">
         <div class="form-group">
           <label for="login-nick">Никнейм или почта</label>
-          <input type="text" id="login-nick" required autocomplete="username">
+          <input type="text" id="login-nick" required autocomplete="username" placeholder="например, moonlight_2011">
         </div>
         <div class="form-group">
           <label for="login-pass">Пароль</label>
-          <input type="password" id="login-pass" required autocomplete="current-password">
+          <input type="password" id="login-pass" required autocomplete="current-password" placeholder="••••••••">
         </div>
         <button type="submit" class="btn btn-primary">Войти</button>
+        
         <p class="toggle-link">Нет аккаунта? <span onclick="showRegister()">Создать</span></p>
         <p class="toggle-link"><span onclick="showForgot()">Забыл пароль?</span></p>
+        
         <div id="login-error" class="error-msg hidden"></div>
       </form>
     </div>
 
     <!-- ФОРМА РЕГИСТРАЦИИ -->
-    <div id="register-view" class="hidden">
+    <div id="register-view" class="auth-card hidden">
       <form id="register-form">
         <div class="form-group">
           <label for="reg-nick">Никнейм (3–20 символов)</label>
-          <input type="text" id="reg-nick" required maxlength="20">
+          <input type="text" id="reg-nick" required maxlength="20" placeholder="выбери что-то запоминающееся">
         </div>
         <div class="form-group">
           <label for="reg-email">Почта для подтверждения</label>
-          <input type="email" id="reg-email" required>
+          <input type="email" id="reg-email" required placeholder="твоя почта (не показывается другим)">
         </div>
         <div class="form-group">
           <label for="reg-age">Возраст (11–19)</label>
-          <input type="number" id="reg-age" min="11" max="19" required>
+          <input type="number" id="reg-age" min="11" max="19" required placeholder="сколько тебе лет?">
         </div>
         <div class="form-group">
           <label for="reg-gender">Пол</label>
@@ -82,63 +307,90 @@
         </div>
         <div class="form-group">
           <label for="reg-pass">Пароль (от 6 символов)</label>
-          <input type="password" id="reg-pass" required minlength="6">
+          <input type="password" id="reg-pass" required minlength="6" placeholder="придумай сложный пароль">
         </div>
+        
+        <div class="form-group">
+          <label>Аватар (эмодзи или буква)</label>
+          <input type="text" id="reg-avatar" maxlength="2" placeholder="🌸" style="text-align:center;font-size:24px;">
+          <div class="avatar-preview" id="avatar-preview">👂</div>
+        </div>
+        
         <button type="submit" class="btn btn-primary">Зарегистрироваться</button>
+        
         <p class="toggle-link">Уже есть аккаунт? <span onclick="showLogin()">Войти</span></p>
+        
         <div id="register-error" class="error-msg hidden"></div>
         <div id="register-success" class="success-msg hidden"></div>
       </form>
     </div>
 
     <!-- ФОРМА ЗАБЫЛИ ПАРОЛЬ -->
-    <div id="forgot-view" class="hidden">
+    <div id="forgot-view" class="auth-card hidden">
       <form id="forgot-form">
-        <p style="text-align:center;color:var(--text2);margin-bottom:20px;">Введи никнейм или почту — мы отправим код для сброса.</p>
+        <p style="text-align:center;color:var(--text2);margin-bottom:20px;line-height:1.5;">
+          Ничего страшного 😔<br>
+          Мы отправим код на почту аккаунта.
+        </p>
         <div class="form-group">
           <label for="forgot-login">Никнейм или почта</label>
-          <input type="text" id="forgot-login" required>
+          <input type="text" id="forgot-login" required placeholder="как ты регистрировался">
         </div>
         <button type="submit" class="btn btn-primary">Отправить код</button>
+        
         <p class="toggle-link"><span onclick="showLogin()">← Назад ко входу</span></p>
+        
         <div id="forgot-error" class="error-msg hidden"></div>
         <div id="forgot-success" class="success-msg hidden"></div>
       </form>
     </div>
 
     <!-- ЭКРАН КОДА -->
-    <div id="verify-view" class="hidden">
-      <p style="text-align:center;color:var(--text2);margin-bottom:20px;">Мы отправили код на <b id="verify-email-display"></b></p>
+    <div id="verify-view" class="auth-card hidden">
+      <p style="text-align:center;color:var(--text2);margin-bottom:20px;line-height:1.5;">
+        Проверь почту!<br>
+        Код отправлен на <b id="verify-email-display" style="color:var(--accent);"></b>
+      </p>
       <div class="form-group">
-        <label for="verify-code">Код из письма</label>
-        <input type="text" id="verify-code" maxlength="6" placeholder="••••••" style="text-align:center;font-size:24px;letter-spacing:.3em">
+        <label for="verify-code">Код из письма (6 цифр)</label>
+        <input type="text" id="verify-code" maxlength="6" placeholder="••••••" style="text-align:center;font-size:28px;letter-spacing:.4em;font-family:'Cormorant Garamond',serif;">
       </div>
       <button id="verify-submit" class="btn btn-primary">Подтвердить</button>
+      
       <p class="toggle-link"><span onclick="resendCode()">Отправить ещё раз</span></p>
       <p class="toggle-link"><span onclick="showLogin()">← Назад</span></p>
+      
       <div id="verify-error" class="error-msg hidden"></div>
     </div>
   </div>
 
   <script>
     // ---------- Переключение экранов ----------
-    function showLogin() { hideAll(); document.getElementById('login-view').classList.remove('hidden'); }
-    function showRegister() { hideAll(); document.getElementById('register-view').classList.remove('hidden'); }
-    function showForgot() { hideAll(); document.getElementById('forgot-view').classList.remove('hidden'); }
-    function showVerify(email) { 
-      hideAll(); 
-      document.getElementById('verify-view').classList.remove('hidden');
-      document.getElementById('verify-email-display').textContent = email;
-    }
     function hideAll() {
       ['login-view','register-view','forgot-view','verify-view'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.add('hidden');
       });
     }
+    
+    function showLogin() { hideAll(); document.getElementById('login-view').classList.remove('hidden'); }
+    function showRegister() { hideAll(); document.getElementById('register-view').classList.remove('hidden'); }
+    function showForgot() { hideAll(); document.getElementById('forgot-view').classList.remove('hidden'); }
+    
+    function showVerify(email) { 
+      hideAll(); 
+      document.getElementById('verify-view').classList.remove('hidden');
+      document.getElementById('verify-email-display').textContent = email;
+    }
+
+    // ---------- Обновление превью аватара ----------
+    document.getElementById('reg-avatar')?.addEventListener('input', (e) => {
+      const val = e.target.value || '👂';
+      document.getElementById('avatar-preview').textContent = val;
+    });
 
     // ---------- Вход ----------
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
+    document.getElementById('login-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('login-error');
       errEl.classList.add('hidden');
@@ -170,13 +422,15 @@
     });
 
     // ---------- Регистрация ----------
-    document.getElementById('register-form').addEventListener('submit', async (e) => {
+    document.getElementById('register-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('register-error');
       const sucEl = document.getElementById('register-success');
       errEl.classList.add('hidden'); sucEl.classList.add('hidden');
       
       try {
+        const avatarVal = document.getElementById('reg-avatar').value || 'auto';
+        
         const res = await fetch('/api/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -185,7 +439,9 @@
             email: document.getElementById('reg-email').value.trim(),
             age: parseInt(document.getElementById('reg-age').value),
             gender: document.getElementById('reg-gender').value,
-            password: document.getElementById('reg-pass').value
+            password: document.getElementById('reg-pass').value,
+            avatar_type: avatarVal.length <= 2 ? 'emoji' : 'auto',
+            avatar_content: avatarVal
           })
         });
         const data = await res.json();
@@ -197,9 +453,9 @@
           return;
         }
         
-        sucEl.textContent = 'Аккаунт создан! Войди.';
+        sucEl.textContent = 'Аккаунт создан! Переходим...';
         sucEl.classList.remove('hidden');
-        setTimeout(showLogin, 2000);
+        setTimeout(() => location.href = '/main.html', 1500);
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove('hidden');
@@ -207,7 +463,7 @@
     });
 
     // ---------- Забыл пароль ----------
-    document.getElementById('forgot-form').addEventListener('submit', async (e) => {
+    document.getElementById('forgot-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('forgot-error');
       const sucEl = document.getElementById('forgot-success');
@@ -223,7 +479,7 @@
         
         if (!res.ok) throw new Error(data.error || 'Ошибка');
         
-        sucEl.textContent = 'Код отправлен на почту аккаунта (если он существует).';
+        sucEl.textContent = 'Код отправлен! Проверь почту.';
         sucEl.classList.remove('hidden');
       } catch (err) {
         errEl.textContent = err.message;
@@ -232,8 +488,7 @@
     });
 
     // ---------- Подтверждение кода ----------
-    let pendingEmail = null;
-    document.getElementById('verify-submit').addEventListener('click', async () => {
+    document.getElementById('verify-submit')?.addEventListener('click', async () => {
       const code = document.getElementById('verify-code').value.replace(/\D/g,'');
       const email = document.getElementById('verify-email-display').textContent;
       const errEl = document.getElementById('verify-error');
