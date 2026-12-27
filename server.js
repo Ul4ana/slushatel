@@ -1,6 +1,7 @@
 /* =========================================================
    «СЛУШАТЕЛЬ» — автономный сервер
-   Почта: своя SMTP (Gmail/Mail.ru/Yandex) → Resend → Gmail API → Unisender → NotiSend
+   Почта: Resend (свой домен) → SMTP → Gmail API → Unisender → NotiSend
+   + восстановление пароля + живые статусы онлайн
    ========================================================= */
 'use strict';
 try { require('dotenv').config(); } catch (e) {}
@@ -16,7 +17,7 @@ const jwt = require('jsonwebtoken');
 const cors = require('cors');
 
 const ROOT = __dirname;
-const BUILD = 'standalone-8-smtp';
+const BUILD = 'standalone-9-reset';
 const STARTED_AT = Date.now();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey_slushatel_2026';
@@ -71,6 +72,10 @@ async function ensureSchema() {
   await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
   await run(`CREATE TABLE IF NOT EXISTS pending_registrations (
     id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, nickname TEXT NOT NULL, payload TEXT NOT NULL,
+    code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER DEFAULT 0, resend_after INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
+  await run(`CREATE TABLE IF NOT EXISTS password_resets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER UNIQUE NOT NULL, login TEXT NOT NULL, email TEXT NOT NULL,
     code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER DEFAULT 0, resend_after INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`);
   await run('CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)');
@@ -146,33 +151,33 @@ async function reloadMail() {
   return st;
 }
 function smtpHostFor(addr) {
-  const d = String(addr || '').split('@')[1] || '';
-  const dom = d.toLowerCase();
-  if (/gmail\.com|googlemail\.com/.test(dom)) return 'smtp.gmail.com';
-  if (/mail\.ru|list\.ru|bk\.ru|inbox\.ru/.test(dom)) return 'smtp.mail.ru';
-  if (/yandex\.ru|ya\.ru|yandex\.by|yandex\.kz/.test(dom)) return 'smtp.yandex.ru';
-  if (/rambler\.ru/.test(dom)) return 'smtp.rambler.ru';
+  const dom = String(addr || '').split('@')[1] || '';
+  const d = dom.toLowerCase();
+  if (/gmail\.com|googlemail\.com/.test(d)) return 'smtp.gmail.com';
+  if (/mail\.ru|list\.ru|bk\.ru|inbox\.ru/.test(d)) return 'smtp.mail.ru';
+  if (/yandex\.ru|ya\.ru|yandex\.by|yandex\.kz/.test(d)) return 'smtp.yandex.ru';
+  if (/rambler\.ru/.test(d)) return 'smtp.rambler.ru';
   return null;
 }
 function mailProvider() {
   const p = mail.provider;
-  if ((p === 'smtp' || p === 'gmail-smtp') && mail.from && mail.appPass && smtpHostFor(mail.from)) return 'smtp';
   if (p === 'resend' && mail.resend) return 'resend';
+  if ((p === 'smtp' || p === 'gmail-smtp') && mail.from && mail.appPass && smtpHostFor(mail.from)) return 'smtp';
   if (p === 'gmail-api' && mail.refresh && mail.clientId && mail.clientSecret) return 'gmail-api';
   if (p === 'unisender' && mail.unisender && mail.from) return 'unisender';
   if (p === 'notisend' && mail.notisend && mail.from) return 'notisend';
   return 'none';
 }
-const LABEL = { smtp: 'Своя почта (SMTP)', resend: 'Resend', 'gmail-api': 'Gmail (API)', unisender: 'Unisender', notisend: 'NotiSend', none: 'не настроена' };
+const LABEL = { resend: 'Resend', smtp: 'Своя почта (SMTP)', 'gmail-api': 'Gmail (API)', unisender: 'Unisender', notisend: 'NotiSend', none: 'не настроена' };
 function whyNot() {
   const p = mail.provider;
   if (!p) return 'Провайдер не выбран.';
+  if (p === 'resend' && !mail.resend) return 'Не указан API-ключ Resend.';
   if (p === 'smtp' || p === 'gmail-smtp') {
     if (!mail.from) return 'Не указана почта.';
     if (!smtpHostFor(mail.from)) return 'Для SMTP нужна почта Gmail, Mail.ru (list.ru), Yandex или Rambler.';
     if (!mail.appPass) return 'Не указан пароль для внешнего приложения.';
   }
-  if (p === 'resend' && !mail.resend) return 'Не указан API-ключ Resend.';
   if (p === 'gmail-api') {
     if (!mail.clientId) return 'Не указан Client ID.';
     if (!mail.clientSecret) return 'Не указан Client Secret.';
@@ -193,7 +198,7 @@ function mailStatus() {
   };
 }
 
-/* ---------- письмо ---------- */
+/* ---------- шаблоны писем ---------- */
 function codeEmail(code, minutes) {
   const cells = String(code).split('').map((d) => '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;background:#F4F1EC;color:#2C2C2C;font-size:30px;font-weight:600;border-radius:14px;font-family:Georgia,serif;">' + d + '</div></td>').join('');
   const html = '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
@@ -212,6 +217,26 @@ function codeEmail(code, minutes) {
     + '<p style="margin:0;font-size:11px;line-height:1.6;color:#9FAA98;">«Слушатель» — социальный подростковый проект. Мы не показываем твою почту другим и не рассылаем рекламу.<br><br>Если тебе тяжело: <b style="color:#D3D8CD;">8-800-2000-122</b> — бесплатно, круглосуточно, анонимно.</p>'
     + '</td></tr></table></td></tr></table></body></html>';
   const text = 'Слушатель — подтверждение почты\n\nТвой код: ' + code + '\n\nКод действует ' + minutes + ' минут. Никому его не передавай.\nЕсли ты не регистрировался — проигнорируй письмо.\n\nЕсли тебе тяжело: 8-800-2000-122 (бесплатно, круглосуточно, анонимно).';
+  return { html, text };
+}
+function resetEmail(code, minutes) {
+  const cells = String(code).split('').map((d) => '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;background:#F4F1EC;color:#2C2C2C;font-size:30px;font-weight:600;border-radius:14px;font-family:Georgia,serif;">' + d + '</div></td>').join('');
+  const html = '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+    + '<body style="margin:0;padding:0;background:#E8E4DE;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#E8E4DE;padding:32px 16px;"><tr><td align="center">'
+    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#5A6A57;border-radius:32px;overflow:hidden;">'
+    + '<tr><td style="padding:40px 32px 28px;text-align:center;">'
+    + '<div style="font-family:Georgia,serif;font-size:13px;letter-spacing:4px;text-transform:uppercase;color:#C3CDBB;">Слушатель</div>'
+    + '<h1 style="margin:14px 0 8px;font-family:Georgia,serif;font-size:34px;font-weight:500;color:#EDEAE5;">Восстановление пароля</h1>'
+    + '<p style="margin:0;font-size:15px;line-height:1.7;color:#D3D8CD;">Кто-то запросил сброс пароля для твоего аккаунта.<br>Если это ты — введи код на странице восстановления.</p></td></tr>'
+    + '<tr><td style="padding:0 24px 32px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EDEAE5;border-radius:24px;">'
+    + '<tr><td style="padding:28px 16px 12px;text-align:center;"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#7B7167;margin-bottom:16px;">Твой код</div>'
+    + '<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>' + cells + '</tr></table></td></tr>'
+    + '<tr><td style="padding:8px 28px 28px;text-align:center;"><p style="margin:0;font-size:13px;line-height:1.6;color:#5A5A5A;">Код действует <b>' + minutes + ' минут</b>.<br>Никому его не передавай.</p></td></tr></table></td></tr>'
+    + '<tr><td style="padding:0 32px 36px;text-align:center;">'
+    + '<p style="margin:0 0 14px;font-size:13px;color:#C3CDBB;">Если ты не запрашивал сброс — просто проигнорируй письмо. Пароль останется прежним.</p>'
+    + '<p style="margin:0;font-size:11px;line-height:1.6;color:#9FAA98;">«Слушатель» — социальный подростковый проект.<br>Если тебе тяжело: <b style="color:#D3D8CD;">8-800-2000-122</b> — бесплатно, круглосуточно, анонимно.</p>'
+    + '</td></tr></table></td></tr></table></body></html>';
+  const text = 'Слушатель — восстановление пароля\n\nТвой код: ' + code + '\n\nКод действует ' + minutes + ' минут. Никому его не передавай.\nЕсли ты не запрашивал сброс — проигнорируй письмо, пароль останется прежним.';
   return { html, text };
 }
 const encWord = (s) => '=?UTF-8?B?' + Buffer.from(s, 'utf8').toString('base64') + '?=';
@@ -237,7 +262,7 @@ async function withTimeout(pr, ms) {
   try { return await Promise.race([pr, g]); } finally { clearTimeout(t); }
 }
 
-/* ---------- SMTP своей почты ---------- */
+/* ---------- отправители ---------- */
 function smtpSend(to, mime) {
   const host = smtpHostFor(mail.from);
   if (!host) return Promise.reject(new Error('Неизвестный почтовый домен для SMTP.'));
@@ -267,7 +292,7 @@ function smtpSend(to, mime) {
           let msg = line;
           if (code === 535 || code === 534) {
             msg = /mail\.ru/.test(host)
-              ? 'Mail.ru не принял пароль. Создай «Пароль для внешнего приложения» в account.mail.ru → Безопасность и вставь его.'
+              ? 'Mail.ru не принял пароль. Создай «Пароль для внешнего приложения» в account.mail.ru → Безопасность.'
               : 'Почта не приняла пароль. Нужен именно пароль приложения, а не обычный пароль.';
           }
           return finish(new Error('SMTP: ' + msg));
@@ -279,11 +304,12 @@ function smtpSend(to, mime) {
   });
 }
 
-/* ---------- Resend ---------- */
 async function sendResend(to, subject, html, text) {
-  const sender = 'onboarding@resend.dev';
+  const freeMail = /@(gmail|googlemail|mail|list|bk|inbox|yandex|ya|rambler)\./i;
+  const ownDomain = mail.from && !freeMail.test(mail.from);
+  const sender = ownDomain ? mail.from : 'onboarding@resend.dev';
   const body = { from: mail.fromName + ' <' + sender + '>', to: [to], subject, html, text };
-  if (mail.from && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.from)) body.reply_to = [mail.from];
+  if (mail.from && mail.from !== sender && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.from)) body.reply_to = [mail.from];
   const r = await withTimeout(fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + mail.resend, 'Content-Type': 'application/json' },
@@ -292,14 +318,14 @@ async function sendResend(to, subject, html, text) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     let m = j.message || ('HTTP ' + r.status);
-    if (/api key/i.test(m)) m = 'Resend не принял API-ключ. Создай новый ключ и скопируй целиком.';
-    if (/testing emails|own email|verify a domain/i.test(m)) m = 'Resend без домена шлёт только на твою почту. Для друзей выбери провайдер «Своя почта (SMTP)».';
+    if (/api key/i.test(m)) m = 'Resend не принял API-ключ. Создай новый и скопируй целиком.';
+    if (/testing emails|own email/i.test(m)) m = 'Домен ещё не подтверждён в Resend. Подожди DNS и нажми Verify.';
+    if (/domain|not verified|verify/i.test(m)) m = 'Домен не подтверждён в Resend. Проверь DNS-записи.';
     throw new Error('Resend: ' + m);
   }
-  return { provider: 'resend', id: j.id };
+  return { provider: 'resend', id: j.id, sender };
 }
 
-/* ---------- Gmail API ---------- */
 const enc64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function gmailAccess() {
   if (gmailToken.access && Date.now() < gmailToken.exp - 60000) return gmailToken.access;
@@ -323,7 +349,6 @@ async function sendGmailApi(to, mime) {
   return { provider: 'gmail-api', id: j.id };
 }
 
-/* ---------- Unisender / NotiSend ---------- */
 async function unisenderCall(method, params) {
   const r = await withTimeout(fetch('https://api.unisender.com/ru/api/' + method, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -364,17 +389,15 @@ async function sendNotisend(to, subject, html, text) {
   throw last || new Error('NotiSend недоступен');
 }
 
-async function sendCodeInner(email, code, minutes) {
-  const { html, text } = codeEmail(code, minutes);
-  const subject = code + ' — код подтверждения «Слушатель»';
+async function dispatchMail(to, subject, html, text) {
   const p = mailProvider();
-  if (p === 'smtp') { await smtpSend(email, buildMime(email, subject, html, text)); return { provider: 'smtp' }; }
-  if (p === 'resend') return sendResend(email, subject, html, text);
-  if (p === 'gmail-api') return sendGmailApi(email, buildMime(email, subject, html, text));
-  if (p === 'unisender') return sendUnisender(email, subject, html);
-  if (p === 'notisend') return sendNotisend(email, subject, html, text);
+  if (p === 'resend') return sendResend(to, subject, html, text);
+  if (p === 'smtp') { await smtpSend(to, buildMime(to, subject, html, text)); return { provider: 'smtp' }; }
+  if (p === 'gmail-api') return sendGmailApi(to, buildMime(to, subject, html, text));
+  if (p === 'unisender') return sendUnisender(to, subject, html);
+  if (p === 'notisend') return sendNotisend(to, subject, html, text);
   if (!IS_PROD) {
-    console.log('\n=== КОД (почта не настроена) ===\n  Кому: ' + email + '\n  Код:  ' + code + '\n');
+    console.log('\n=== ПИСЬМО (почта не настроена) ===\n  Кому: ' + to + '\n  Тема: ' + subject + '\n');
     return { provider: 'console', dev: true };
   }
   throw new Error('Почта не настроена. ' + whyNot());
@@ -382,7 +405,8 @@ async function sendCodeInner(email, code, minutes) {
 async function sendCode(email, code, minutes) {
   try {
     lastMailError = null;
-    return await sendCodeInner(email, code, minutes);
+    const { html, text } = codeEmail(code, minutes);
+    return await dispatchMail(email, code + ' — код подтверждения «Слушатель»', html, text);
   } catch (e) {
     lastMailError = e.message;
     console.error('[mail]', e.message);
@@ -396,6 +420,7 @@ const NICK_RE = /^[a-zA-Zа-яА-ЯёЁ0-9_]{3,20}$/;
 const normEmail = (e) => String(e || '').trim().toLowerCase();
 const newCode = () => String(crypto.randomInt(100000, 1000000));
 const codeHash = (c, e) => hashString(c + '|' + e);
+const maskEmail = (e) => { const p = String(e).split('@'); return p.length === 2 ? p[0].slice(0, 2) + '•••@' + p[1] : ''; };
 const hits = new Map();
 function limited(k, n, win) {
   const now = Date.now(), r = hits.get(k);
@@ -404,6 +429,7 @@ function limited(k, n, win) {
 }
 setInterval(() => { const n = Date.now(); for (const [k, v] of hits) if (n > v.until) hits.delete(k); }, 300000).unref();
 setInterval(() => { db.run('DELETE FROM pending_registrations WHERE expires_at<?', [Date.now()]); }, 600000).unref();
+setInterval(() => { db.run('DELETE FROM password_resets WHERE expires_at<?', [Date.now()]); }, 600000).unref();
 const ipOf = (q) => (q.headers['x-forwarded-for'] || '').split(',')[0].trim() || q.ip || 'unknown';
 const authenticate = (req, res, next) => {
   const t = (req.headers.authorization || '').split(' ')[1];
@@ -441,7 +467,7 @@ app.get('/api/diag', async (req, res) => {
     hasVerifyLogic: a.includes('verify-email'), mail: mailStatus() });
 });
 
-/* ---------- страница настройки ---------- */
+/* ---------- страница настройки почты ---------- */
 const SETUP_PAGE = `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"><meta name="robots" content="noindex">
 <title>Настройка почты — Слушатель</title>
@@ -508,20 +534,20 @@ h2{font:600 11px/1 'Inter',sans-serif;letter-spacing:.16em;text-transform:upperc
   <h2>Способ отправки</h2>
   <div class="field"><label for="provider">Провайдер</label>
     <select id="provider">
-      <option value="smtp">Своя почта (Gmail / Mail.ru / Yandex) — бесплатно, без домена</option>
-      <option value="resend">Resend (без домена шлёт только на твою почту)</option>
+      <option value="resend">Resend — со своим доменом шлёт всем</option>
+      <option value="smtp">Своя почта (SMTP) — на Render порт закрыт</option>
       <option value="gmail-api">Gmail API (нужен Google Cloud)</option>
       <option value="unisender">Unisender</option>
       <option value="notisend">NotiSend</option>
     </select>
     <p class="hint" id="ph"></p></div>
 
-  <div class="field"><label for="from">Твоя почта</label><input type="email" id="from" placeholder="ты@list.ru или ты@gmail.com" inputmode="email"></div>
+  <div class="field"><label for="from">Адрес отправителя</label><input type="email" id="from" placeholder="no-reply@slushatel.site" inputmode="email"></div>
   <div class="field"><label for="name">Имя отправителя</label><input type="text" id="name" value="Слушатель" maxlength="60"></div>
 
   <div class="field" id="f-app"><label for="app">Пароль для внешнего приложения</label>
     <input type="password" id="app" placeholder="пароль приложения, не обычный" autocomplete="off">
-    <p class="hint">Mail.ru: account.mail.ru → Безопасность → Пароли для внешних приложений.<br>Gmail: myaccount.google.com → Безопасность → Пароли приложений.</p></div>
+    <p class="hint">Mail.ru: account.mail.ru → Безопасность → Пароли для внешних приложений (только SMTP).</p></div>
 
   <div id="f-api" class="hide">
     <div class="field"><label for="cid">Client ID</label><input type="text" id="cid" placeholder="...apps.googleusercontent.com" autocomplete="off"></div>
@@ -553,8 +579,8 @@ var $=function(i){return document.getElementById(i);},m=$('msg');
 function say(h,k){m.className='msg on '+(k||'info');m.innerHTML=h;}
 async function api(u,b){var r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});var d={};try{d=await r.json();}catch(e){}return{ok:r.ok,data:d};}
 var HINT={
- 'smtp':'Письма уходят прямо с твоей почты, кому угодно. Нужен пароль для внешнего приложения (не обычный пароль).',
- 'resend':'Без своего домена Resend отправляет ТОЛЬКО на твою почту. Для друзей выбери «Своя почта».',
+ 'resend':'С подтверждённым доменом письма уходят кому угодно. Впиши адрес на своём домене, например no-reply@slushatel.site.',
+ 'smtp':'На бесплатном Render порт 465 заблокирован — обычно не работает. Оставлено для других хостингов.',
  'gmail-api':'Отправка через HTTPS. Нужен проект в Google Cloud и OAuth.',
  'unisender':'Бесплатный тариф разрешает отправку только на свои подтверждённые адреса.',
  'notisend':'Требует подтверждённый домен отправителя.'
@@ -566,13 +592,14 @@ function sync(){
  $('f-api').className=p==='gmail-api'?'':'hide';
  $('f-uni').className=(p==='unisender'||p==='notisend'||p==='resend')?'':'hide';
  $('ukey').placeholder=p==='resend'?'re_...':'ключ сервиса';
+ $('from').placeholder=p==='resend'?'no-reply@slushatel.site':'ты@gmail.com';
 }
 $('provider').addEventListener('change',sync);
 async function refresh(){
  try{
   var r=await fetch('/api/setup-status',{cache:'no-store'}),s=await r.json();
   var box=$('st');
-  if(s.ok){box.className='status ok';$('stt').innerHTML='Работает: <b>'+s.providerName+'</b>'+(s.from?' · '+s.from:'')+(s.smtpHost?' · '+s.smtpHost:'');}
+  if(s.ok){box.className='status ok';$('stt').innerHTML='Работает: <b>'+s.providerName+'</b>'+(s.from?' · '+s.from:'');}
   else{box.className='status bad';$('stt').innerHTML='Не настроено. '+(s.why||'');}
   if(s.lastError){box.className='status bad';$('stt').innerHTML='Последняя ошибка почты: <b>'+s.lastError+'</b>';}
   var chosen=s.chosen==='gmail-smtp'?'smtp':s.chosen;
@@ -653,7 +680,7 @@ app.post('/api/setup-mail', async (req, res) => {
   } else {
     await setSetting('owner_password_hash', await hashPassword(password));
   }
-  const provider = String(req.body.provider || 'smtp');
+  const provider = String(req.body.provider || 'resend');
   const from = normEmail(req.body.from);
   const appPass = String(req.body.appPassword || '').replace(/\s/g, '');
   const apiKey = String(req.body.apiKey || '').trim();
@@ -747,7 +774,7 @@ app.use(express.static(path.join(ROOT, 'public'), {
   setHeaders(res, f) { if (/service-worker\.js$/.test(f) || /\.html$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); }
 }));
 
-/* ---------- регистрация ---------- */
+/* ---------- регистрация и вход ---------- */
 app.post('/api/validate-nickname', async (req, res) => {
   const n = String(req.body.nickname || '');
   if (!NICK_RE.test(n)) return res.json({ valid: false });
@@ -849,6 +876,51 @@ app.post('/api/login', async (req, res) => {
   res.json({ token: signToken(u), user: publicUser(u) });
 });
 
+/* ---------- восстановление пароля ---------- */
+app.post('/api/forgot-password', async (req, res) => {
+  if (!limited('forgot:' + ipOf(req), 6, 900000)) return res.status(429).json({ error: 'Слишком много попыток. Подожди 15 минут.' });
+  const login = String(req.body.login || '').trim();
+  if (!login) return res.status(400).json({ error: 'Введи никнейм или почту.' });
+  const u = await get('SELECT * FROM users WHERE nickname=? OR email=?', [login, normEmail(login)]);
+  const generic = { sent: true, expiresIn: Math.round(CODE_TTL / 1000), resendIn: 60 };
+  if (!u || !u.email) return res.json(Object.assign({ email: null }, generic));
+  const email = normEmail(u.email);
+  const code = newCode();
+  await run(`INSERT INTO password_resets (user_id,login,email,code_hash,expires_at,attempts,resend_after) VALUES (?,?,?,?,?,0,?)
+    ON CONFLICT(user_id) DO UPDATE SET login=excluded.login,email=excluded.email,code_hash=excluded.code_hash,
+    expires_at=excluded.expires_at,attempts=0,resend_after=excluded.resend_after`,
+    [u.id, login, email, hashString(code + '|reset|' + email), Date.now() + CODE_TTL, Date.now() + RESEND_COOLDOWN]);
+  try {
+    const { html, text } = resetEmail(code, Math.round(CODE_TTL / 60000));
+    const info = await dispatchMail(email, code + ' — восстановление пароля «Слушатель»', html, text);
+    const body = Object.assign({ email: maskEmail(email) }, generic);
+    if (info.dev) body.devCode = code;
+    res.json(body);
+  } catch (e) { res.status(503).json({ error: 'Не удалось отправить письмо. ' + e.message }); }
+});
+
+app.post('/api/reset-password', async (req, res) => {
+  if (!limited('reset:' + ipOf(req), 20, 900000)) return res.status(429).json({ error: 'Слишком много попыток. Подожди немного.' });
+  const login = String(req.body.login || '').trim();
+  const code = String(req.body.code || '').replace(/\D/g, '');
+  const password = String(req.body.password || '');
+  if (!login || code.length !== 6) return res.status(400).json({ error: 'Введи ник и код из 6 цифр.' });
+  if (password.length < 6) return res.status(400).json({ error: 'Новый пароль — не короче 6 символов.' });
+  const u = await get('SELECT * FROM users WHERE nickname=? OR email=?', [login, normEmail(login)]);
+  if (!u) return res.status(400).json({ error: 'Неверный код или аккаунт.' });
+  const row = await get('SELECT * FROM password_resets WHERE user_id=?', [u.id]);
+  if (!row) return res.status(400).json({ error: 'Код устарел. Запроси новый.', expired: true });
+  if (Date.now() > row.expires_at) { await run('DELETE FROM password_resets WHERE user_id=?', [u.id]); return res.status(400).json({ error: 'Код истёк. Запроси новый.', expired: true }); }
+  if (row.attempts >= 5) { await run('DELETE FROM password_resets WHERE user_id=?', [u.id]); return res.status(400).json({ error: 'Много неверных попыток. Запроси новый код.', expired: true }); }
+  if (hashString(code + '|reset|' + row.email) !== row.code_hash) {
+    await run('UPDATE password_resets SET attempts=attempts+1 WHERE user_id=?', [u.id]);
+    return res.status(400).json({ error: 'Код не подошёл. Осталось попыток: ' + (5 - row.attempts - 1) });
+  }
+  await run('UPDATE users SET password_hash=? WHERE id=?', [await hashPassword(password), u.id]);
+  await run('DELETE FROM password_resets WHERE user_id=?', [u.id]);
+  res.json({ reset: true });
+});
+
 /* ---------- профиль, курс, поиск ---------- */
 app.get('/api/profile', authenticate, async (req, res) => {
   const u = await get('SELECT * FROM users WHERE id=?', [req.user.id]);
@@ -890,7 +962,10 @@ app.get('/api/online-listeners', authenticate, async (req, res) => {
 /* ---------- сокеты ---------- */
 const activeSessions = {}, userSockets = {}, reportAttempts = {};
 io.on('connection', (s) => {
-  s.on('user-online', (id) => { userSockets[id] = s.id; db.run('UPDATE users SET is_online=1 WHERE id=?', [id]); });
+  s.on('user-online', (id) => {
+    userSockets[id] = s.id;
+    db.run('UPDATE users SET is_online=1, is_busy=0 WHERE id=?', [id]);
+  });
   s.on('request-session', (d) => {
     db.get('SELECT is_shadow_banned FROM users WHERE id=?', [d.listenerId], (e, row) => {
       if (row && row.is_shadow_banned) { io.to(userSockets[d.storytellerId]).emit('session-rejected', { reason: 'Слушатель пока не готов.' }); return; }
@@ -899,7 +974,10 @@ io.on('connection', (s) => {
       db.run('INSERT INTO sessions (id,storyteller_id,listener_id,mode) VALUES (?,?,?,?)', [sid, d.storytellerId, d.listenerId, d.mode]);
       const ls = userSockets[d.listenerId];
       if (ls) io.to(ls).emit('session-request', { sessionId: sid, storytellerId: d.storytellerId, mode: d.mode });
-      else io.to(userSockets[d.storytellerId]).emit('session-rejected', { reason: 'Слушатель оффлайн.' });
+      else {
+        db.run('UPDATE users SET is_online=0 WHERE id=?', [d.listenerId]);
+        io.to(userSockets[d.storytellerId]).emit('session-rejected', { reason: 'Слушатель только что вышел. Попробуй ещё раз.' });
+      }
     });
   });
   s.on('respond-session', (d) => {
@@ -974,6 +1052,16 @@ io.on('connection', (s) => {
   });
 });
 
+// Каждые 30 секунд вычищаем тех, чей сокет пропал
+setInterval(() => {
+  for (const uid of Object.keys(userSockets)) {
+    if (!io.sockets.sockets.has(userSockets[uid])) {
+      delete userSockets[uid];
+      db.run('UPDATE users SET is_online=0,is_busy=0 WHERE id=?', [uid]);
+    }
+  }
+}, 30000).unref();
+
 /* ---------- запуск ---------- */
 const PUBLIC_URL = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL;
 if (PUBLIC_URL && typeof fetch === 'function') {
@@ -983,158 +1071,15 @@ if (PUBLIC_URL && typeof fetch === 'function') {
   setTimeout(ping, 20000).unref();
   setInterval(ping, 600000).unref();
 }
-ensureSchema().then(reloadMail).catch((e) => console.error('[schema]', (e && e.stack) || e)).finally(() => {
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log('[ready] порт ' + PORT + ' · почта: ' + mailProvider());
-    console.log('[ready] настройка: /api/setup-page');
+ensureSchema()
+  .then(() => run('UPDATE users SET is_online=0, is_busy=0'))
+  .then(reloadMail)
+  .catch((e) => console.error('[schema]', (e && e.stack) || e))
+  .finally(() => {
+    server.listen(PORT, '0.0.0.0', () => {
+      console.log('[ready] порт ' + PORT + ' · почта: ' + mailProvider());
+      console.log('[ready] настройка: /api/setup-page');
+    });
   });
-});
 server.on('error', (e) => console.error('[server]', (e && e.stack) || e));
 process.on('SIGTERM', () => { io.close(); server.close(() => process.exit(0)); });
-/* ===== Resend с собственным доменом ===== */
-sendResend = async function (to, subject, html, text) {
-  const freeMail = /@(gmail|googlemail|mail|list|bk|inbox|yandex|ya|rambler)\./i;
-  const ownDomain = mail.from && !freeMail.test(mail.from);
-  const sender = ownDomain ? mail.from : 'onboarding@resend.dev';
-  const body = { from: mail.fromName + ' <' + sender + '>', to: [to], subject, html, text };
-  if (mail.from && mail.from !== sender && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.from)) body.reply_to = [mail.from];
-  const r = await withTimeout(fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + mail.resend, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  }), 20000);
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    let m = j.message || ('HTTP ' + r.status);
-    if (/api key/i.test(m)) m = 'Resend не принял API-ключ. Создай новый и скопируй целиком.';
-    if (/testing emails|own email/i.test(m)) m = 'Домен ещё не подтверждён в Resend. Подожди DNS и нажми Verify.';
-    if (/domain|not verified|verify/i.test(m)) m = 'Домен не подтверждён в Resend. Проверь DNS-записи.';
-    throw new Error('Resend: ' + m);
-  }
-  return { provider: 'resend', id: j.id, sender };
-};
-/* ===== Убираем фантомных «онлайн» и следим за живыми сокетами ===== */
-// При старте сервера никто ещё не подключён — сбрасываем старые флаги
-run('UPDATE users SET is_online=0, is_busy=0');
-
-// Каждые 30 секунд проверяем: если сокета нет — помечаем оффлайн
-setInterval(() => {
-  for (const uid of Object.keys(userSockets)) {
-    if (!io.sockets.sockets.has(userSockets[uid])) {
-      delete userSockets[uid];
-      db.run('UPDATE users SET is_online=0, is_busy=0 WHERE id=?', [uid]);
-    }
-  }
-}, 30000).unref();
-
-// Когда слушатель переподключился и освободился — снимаем старый «занят»
-io.on('connection', (socket) => {
-  socket.on('user-online', (userId) => {
-    db.run('UPDATE users SET is_busy=0 WHERE id=?', [userId]);
-  });
-});
-/* =========================================================
-   ВОССТАНОВЛЕНИЕ ПАРОЛЯ
-   ========================================================= */
-run(`CREATE TABLE IF NOT EXISTS password_resets (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER UNIQUE NOT NULL,
-  login TEXT NOT NULL,
-  email TEXT NOT NULL,
-  code_hash TEXT NOT NULL,
-  expires_at INTEGER NOT NULL,
-  attempts INTEGER DEFAULT 0,
-  resend_after INTEGER DEFAULT 0,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-)`);
-setInterval(() => { db.run('DELETE FROM password_resets WHERE expires_at<?', [Date.now()]); }, 600000).unref();
-
-const maskEmail = (e) => {
-  const parts = String(e).split('@');
-  if (parts.length !== 2) return '';
-  return parts[0].slice(0, 2) + '•••@' + parts[1];
-};
-
-function resetEmail(code, minutes) {
-  const cells = String(code).split('').map((d) => '<td style="padding:0 4px;"><div style="width:44px;height:56px;line-height:56px;text-align:center;background:#F4F1EC;color:#2C2C2C;font-size:30px;font-weight:600;border-radius:14px;font-family:Georgia,serif;">' + d + '</div></td>').join('');
-  const html = '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
-    + '<body style="margin:0;padding:0;background:#E8E4DE;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#E8E4DE;padding:32px 16px;"><tr><td align="center">'
-    + '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#5A6A57;border-radius:32px;overflow:hidden;">'
-    + '<tr><td style="padding:40px 32px 28px;text-align:center;">'
-    + '<div style="font-family:Georgia,serif;font-size:13px;letter-spacing:4px;text-transform:uppercase;color:#C3CDBB;">Слушатель</div>'
-    + '<h1 style="margin:14px 0 8px;font-family:Georgia,serif;font-size:34px;font-weight:500;color:#EDEAE5;">Восстановление пароля</h1>'
-    + '<p style="margin:0;font-size:15px;line-height:1.7;color:#D3D8CD;">Кто-то запросил сброс пароля для твоего аккаунта.<br>Если это ты — введи код на странице восстановления.</p></td></tr>'
-    + '<tr><td style="padding:0 24px 32px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EDEAE5;border-radius:24px;">'
-    + '<tr><td style="padding:28px 16px 12px;text-align:center;"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#7B7167;margin-bottom:16px;">Твой код</div>'
-    + '<table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr>' + cells + '</tr></table></td></tr>'
-    + '<tr><td style="padding:8px 28px 28px;text-align:center;"><p style="margin:0;font-size:13px;line-height:1.6;color:#5A5A5A;">Код действует <b>' + minutes + ' минут</b>.<br>Никому его не передавай.</p></td></tr></table></td></tr>'
-    + '<tr><td style="padding:0 32px 36px;text-align:center;">'
-    + '<p style="margin:0 0 14px;font-size:13px;color:#C3CDBB;">Если ты не запрашивал сброс — просто проигнорируй письмо. Пароль останется прежним.</p>'
-    + '<p style="margin:0;font-size:11px;line-height:1.6;color:#9FAA98;">«Слушатель» — социальный подростковый проект.<br>Если тебе тяжело: <b style="color:#D3D8CD;">8-800-2000-122</b> — бесплатно, круглосуточно, анонимно.</p>'
-    + '</td></tr></table></td></tr></table></body></html>';
-  const text = 'Слушатель — восстановление пароля\n\nТвой код: ' + code + '\n\nКод действует ' + minutes + ' минут. Никому его не передавай.\nЕсли ты не запрашивал сброс — проигнорируй письмо, пароль останется прежним.';
-  return { html, text };
-}
-
-async function dispatchMail(to, subject, html, text) {
-  const p = mailProvider();
-  if (p === 'smtp') { await smtpSend(to, buildMime(to, subject, html, text)); return { provider: 'smtp' }; }
-  if (p === 'resend') return sendResend(to, subject, html, text);
-  if (p === 'gmail-api') return sendGmailApi(to, buildMime(to, subject, html, text));
-  if (p === 'unisender') return sendUnisender(to, subject, html);
-  if (p === 'notisend') return sendNotisend(to, subject, html, text);
-  if (!IS_PROD) {
-    console.log('\n=== КОД (почта не настроена) ===\n  Кому: ' + to + '\n  Код:  ' + code + '\n');
-    return { provider: 'console', dev: true };
-  }
-  throw new Error('Почта не настроена. ' + whyNot());
-}
-
-app.post('/api/forgot-password', async (req, res) => {
-  if (!limited('forgot:' + ipOf(req), 6, 900000)) return res.status(429).json({ error: 'Слишком много попыток. Подожди 15 минут.' });
-  const login = String(req.body.login || '').trim();
-  if (!login) return res.status(400).json({ error: 'Введи никнейм или почту.' });
-
-  const u = await get('SELECT * FROM users WHERE nickname=? OR email=?', [login, normEmail(login)]);
-  const generic = { sent: true, expiresIn: Math.round(CODE_TTL / 1000), resendIn: 60 };
-  if (!u || !u.email) return res.json(Object.assign({ email: null }, generic));
-
-  const email = normEmail(u.email);
-  const code = newCode();
-  await run(`INSERT INTO password_resets (user_id,login,email,code_hash,expires_at,attempts,resend_after) VALUES (?,?,?,?,?,0,?)
-    ON CONFLICT(user_id) DO UPDATE SET login=excluded.login,email=excluded.email,code_hash=excluded.code_hash,
-    expires_at=excluded.expires_at,attempts=0,resend_after=excluded.resend_after`,
-    [u.id, login, email, hashString(code + '|reset|' + email), Date.now() + CODE_TTL, Date.now() + RESEND_COOLDOWN]);
-  try {
-    const { html, text } = resetEmail(code, Math.round(CODE_TTL / 60000));
-    const info = await dispatchMail(email, code + ' — восстановление пароля «Слушатель»', html, text);
-    const body = Object.assign({ email: maskEmail(email) }, generic);
-    if (info.dev) body.devCode = code;
-    res.json(body);
-  } catch (e) {
-    res.status(503).json({ error: 'Не удалось отправить письмо. ' + e.message });
-  }
-});
-
-app.post('/api/reset-password', async (req, res) => {
-  if (!limited('reset:' + ipOf(req), 20, 900000)) return res.status(429).json({ error: 'Слишком много попыток. Подожди немного.' });
-  const login = String(req.body.login || '').trim();
-  const code = String(req.body.code || '').replace(/\D/g, '');
-  const password = String(req.body.password || '');
-  if (!login || code.length !== 6) return res.status(400).json({ error: 'Введи ник и код из 6 цифр.' });
-  if (password.length < 6) return res.status(400).json({ error: 'Новый пароль — не короче 6 символов.' });
-
-  const u = await get('SELECT * FROM users WHERE nickname=? OR email=?', [login, normEmail(login)]);
-  if (!u) return res.status(400).json({ error: 'Неверный код или аккаунт.' });
-  const row = await get('SELECT * FROM password_resets WHERE user_id=?', [u.id]);
-  if (!row) return res.status(400).json({ error: 'Код устарел. Запроси новый.', expired: true });
-  if (Date.now() > row.expires_at) { await run('DELETE FROM password_resets WHERE user_id=?', [u.id]); return res.status(400).json({ error: 'Код истёк. Запроси новый.', expired: true }); }
-  if (row.attempts >= 5) { await run('DELETE FROM password_resets WHERE user_id=?', [u.id]); return res.status(400).json({ error: 'Много неверных попыток. Запроси новый код.', expired: true }); }
-  if (hashString(code + '|reset|' + row.email) !== row.code_hash) {
-    await run('UPDATE password_resets SET attempts=attempts+1 WHERE user_id=?', [u.id]);
-    return res.status(400).json({ error: 'Код не подошёл. Осталось попыток: ' + (5 - row.attempts - 1) });
-  }
-  await run('UPDATE users SET password_hash=? WHERE id=?', [await hashPassword(password), u.id]);
-  await run('DELETE FROM password_resets WHERE user_id=?', [u.id]);
-  res.json({ reset: true });
-});
