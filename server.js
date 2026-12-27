@@ -1013,3 +1013,23 @@ sendResend = async function (to, subject, html, text) {
   }
   return { provider: 'resend', id: j.id, sender };
 };
+/* ===== Убираем фантомных «онлайн» и следим за живыми сокетами ===== */
+// При старте сервера никто ещё не подключён — сбрасываем старые флаги
+run('UPDATE users SET is_online=0, is_busy=0');
+
+// Каждые 30 секунд проверяем: если сокета нет — помечаем оффлайн
+setInterval(() => {
+  for (const uid of Object.keys(userSockets)) {
+    if (!io.sockets.sockets.has(userSockets[uid])) {
+      delete userSockets[uid];
+      db.run('UPDATE users SET is_online=0, is_busy=0 WHERE id=?', [uid]);
+    }
+  }
+}, 30000).unref();
+
+// Когда слушатель переподключился и освободился — снимаем старый «занят»
+io.on('connection', (socket) => {
+  socket.on('user-online', (userId) => {
+    db.run('UPDATE users SET is_busy=0 WHERE id=?', [userId]);
+  });
+});
