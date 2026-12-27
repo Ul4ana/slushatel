@@ -1,435 +1,408 @@
-// ==========================================
-// УПРАВЛЕНИЕ ТЕМОЙ
-// ==========================================
-const themeToggleBtn = document.getElementById('theme-toggle');
-const iconSun = themeToggleBtn?.querySelector('.icon-sun');
-const iconMoon = themeToggleBtn?.querySelector('.icon-moon');
+/* =========================================================
+   СЛУШАТЕЛЬ — главный модуль приложения
+   Полная версия с кнопками регистрации и восстановления
+   ========================================================= */
+'use strict';
 
-function applyTheme(theme) {
-  document.body.classList.add('theme-color-transition');
-  if (theme === 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    iconSun?.classList.add('hidden');
-    iconMoon?.classList.remove('hidden');
-  } else {
-    document.documentElement.removeAttribute('data-theme');
-    iconSun?.classList.remove('hidden');
-    iconMoon?.classList.add('hidden');
-  }
-  localStorage.setItem('theme', theme);
-  setTimeout(() => document.body.classList.remove('theme-color-transition'), 450);
-}
-
-function initTheme() {
-  const savedTheme = localStorage.getItem('theme');
-  if (savedTheme) {
-    applyTheme(savedTheme);
-  } else {
-    applyTheme(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  }
-}
-
-themeToggleBtn?.addEventListener('click', () => {
-  const currentTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-  applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
-});
-
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-  if (!localStorage.getItem('theme')) applyTheme(e.matches ? 'dark' : 'light');
-});
-
-initTheme();
-
-// ==========================================
-// ИМПОРТЫ
-// ==========================================
 import { initAuth } from './auth.js';
 import { initAvatar } from './avatar.js';
-import { initCourse } from './listener.js';
-import { initChat, initProfile } from './chat.js';
+import { initListener } from './listener.js';
+import { initChat } from './chat.js';
 
-const socket = io();
+// ---------- Глобальные переменные ----------
+let socket = null;
+let currentUser = null;
+let token = localStorage.getItem('slushatel_token') || null;
 
-export function getToken() { return localStorage.getItem('token'); }
-export function getCurrentUser() {
-  const userStr = localStorage.getItem('currentUser');
-  return userStr ? JSON.parse(userStr) : null;
+export function getSocket() { return socket; }
+export function getCurrentUser() { return currentUser; }
+export function getToken() { return token; }
+export function setToken(t) { token = t; if (t) localStorage.setItem('slushatel_token', t); else localStorage.removeItem('slushatel_token'); }
+
+// ---------- Утилиты ----------
+function $(id) { return document.getElementById(id); }
+function showScreen(name) {
+  ['auth-screen','verify-screen','main-screen','course-screen','test-screen','chat-screen','profile-screen'].forEach(s => {
+    const el = $(s);
+    if (el) el.classList.toggle('active', s === name);
+  });
 }
-export function setCurrentUser(user) { localStorage.setItem('currentUser', JSON.stringify(user)); }
+export function showModal(title, body, actions) {
+  const overlay = $('modal-overlay'), content = $('modal-content'), titleEl = $('modal-title'), bodyEl = $('modal-body'), actEl = $('modal-actions');
+  if (!overlay || !content) return;
+  titleEl.textContent = title;
+  bodyEl.innerHTML = body;
+  actEl.innerHTML = '';
+  (actions || []).forEach(a => {
+    const b = document.createElement('button');
+    b.className = a.class || 'btn-secondary';
+    b.textContent = a.text;
+    b.onclick = a.action;
+    actEl.appendChild(b);
+  });
+  overlay.classList.remove('hidden');
+}
+export function closeModal() { const o = $('modal-overlay'); if (o) o.classList.add('hidden'); }
 
-let currentUser = getCurrentUser();
-let token = getToken();
+// ---------- Инициализация сокета ----------
+function connectSocket() {
+  if (typeof io === 'undefined') { console.error('[socket] io не загружен'); return; }
+  socket = io({ transports: ['websocket'], reconnectionAttempts: Infinity, reconnectionDelay: 1000 });
+  socket.on('connect', () => {
+    console.log('[socket] connected');
+    if (currentUser && currentUser.id) socket.emit('user-online', currentUser.id);
+  });
+  socket.on('disconnect', () => console.warn('[socket] disconnected'));
+  socket.on('connect_error', (e) => console.error('[socket] error:', e.message));
+}
 
-if (token) {
-  fetch('/api/profile', { headers: { 'Authorization': `Bearer ${token}` } })
-    .then(res => res.ok ? res.json() : Promise.reject())
-    .then(user => {
-      currentUser = user;
-      setCurrentUser(user);
-      showScreen('main-screen');
-      updateUserHeader();
-      updateDrawerProfile(user);
-      socket.emit('user-online', user.id);
-    })
-    .catch(() => {
-      localStorage.removeItem('token');
-      localStorage.removeItem('currentUser');
-      showScreen('auth-screen');
-    });
-} else {
+// ---------- Загрузка профиля ----------
+async function loadProfile() {
+  if (!token) return false;
+  try {
+    const res = await fetch('/api/profile', { headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) { setToken(null); return false; }
+    currentUser = await res.json();
+    updateUIWithUser(currentUser);
+    return true;
+  } catch (e) {
+    console.error('[profile]', e);
+    return false;
+  }
+}
+
+function updateUIWithUser(u) {
+  // Никнейм в шапке
+  const hn = $('user-nick-header');
+  if (hn) hn.textContent = u.nickname;
+  
+  // Аватар в шапке
+  const ha = $('user-avatar-header');
+  if (ha && typeof renderAvatar === 'function') renderAvatar(ha, u);
+  
+  // Профиль в меню
+  const dn = $('drawer-nick');
+  if (dn) dn.textContent = u.nickname;
+  const da = $('drawer-avatar');
+  if (da && typeof renderAvatar === 'function') renderAvatar(da, u);
+  
+  // Бейдж слушателя
+  const dbadge = $('drawer-badge');
+  if (dbadge) dbadge.classList.toggle('hidden', !u.is_listener);
+  
+  // Дата регистрации
+  const dd = $('drawer-date');
+  if (dd && u.created_at) {
+    try { dd.textContent = 'С нами с ' + new Date(u.created_at).toLocaleDateString('ru-RU'); } catch(e){}
+  }
+}
+
+// ---------- Выход ----------
+function logout() {
+  setToken(null);
+  currentUser = null;
+  if (socket) { socket.disconnect(); socket = null; }
   showScreen('auth-screen');
+  location.reload();
 }
 
-export function showScreen(id) {
-  document.querySelectorAll('.screen').forEach(s => {
-    s.classList.remove('active');
-    s.classList.add('hidden');
-  });
-  const target = document.getElementById(id);
-  if (target) {
-    target.classList.remove('hidden');
-    target.classList.add('active');
+// ---------- Привязка событий формы входа/регистрации ----------
+function bindForms() {
+  // Кнопка "Создать"
+  const showRegBtn = $('show-register');
+  if (showRegBtn) {
+    showRegBtn.addEventListener('click', () => {
+      const lf = $('login-form'), rf = $('register-form');
+      if (lf) lf.classList.add('hidden');
+      if (rf) rf.classList.remove('hidden');
+    });
+    showRegBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const lf = $('login-form'), rf = $('register-form');
+        if (lf) lf.classList.add('hidden');
+        if (rf) rf.classList.remove('hidden');
+      }
+    });
   }
-}
 
-export function updateUserHeader() {
-  currentUser = getCurrentUser();
-  if (!currentUser) return;
-  const nickEl = document.getElementById('user-nick-header');
-  if (nickEl) nickEl.textContent = currentUser.nickname;
-  renderAvatar(currentUser, 'user-avatar-header');
-}
-
-export function renderAvatar(user, elementId) {
-  const el = document.getElementById(elementId);
-  if (!el) return;
-  el.style.backgroundColor = user.avatar_bg_color;
-  el.style.color = isDark(user.avatar_bg_color) ? '#F5F5F5' : '#2C2C2C';
-  el.textContent = user.avatar_content;
-}
-
-function isDark(color) {
-  return ['#7B7167', '#5E6E5E', '#8B9A8B'].includes(color);
-}
-
-export { socket };
-
-// ==========================================
-// ЛОГИКА DRAWER (БОКОВОЕ МЕНЮ)
-// ==========================================
-const drawer = document.getElementById('drawer');
-const drawerOverlay = document.getElementById('drawer-overlay');
-const drawerToggle = document.getElementById('drawer-toggle');
-const drawerCloseBtn = document.getElementById('drawer-close-btn');
-let isDrawerOpen = false;
-
-function openDrawer() {
-  isDrawerOpen = true;
-  drawer.classList.remove('hidden');
-  drawerOverlay.classList.remove('hidden');
-  drawerToggle.classList.add('active');
-  document.body.style.overflow = 'hidden';
-}
-
-function closeDrawer() {
-  isDrawerOpen = false;
-  drawer.classList.add('hidden');
-  drawerOverlay.classList.add('hidden');
-  drawerToggle.classList.remove('active');
-  document.body.style.overflow = '';
-}
-
-drawerToggle?.addEventListener('click', () => isDrawerOpen ? closeDrawer() : openDrawer());
-drawerCloseBtn?.addEventListener('click', closeDrawer);
-drawerOverlay?.addEventListener('click', closeDrawer);
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && isDrawerOpen) closeDrawer();
-});
-
-let touchStartX = 0;
-let touchEndX = 0;
-document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
-document.addEventListener('touchend', (e) => { touchEndX = e.changedTouches[0].screenX; handleSwipe(); }, { passive: true });
-
-function handleSwipe() {
-  const swipeDistance = touchEndX - touchStartX;
-  if (touchStartX < 30 && swipeDistance > 60 && !isDrawerOpen) openDrawer();
-  if (swipeDistance < -60 && isDrawerOpen) closeDrawer();
-}
-
-export function updateDrawerProfile(user) {
-  if (!user) return;
-  renderAvatar(user, 'drawer-avatar');
-  document.getElementById('drawer-nick').textContent = user.nickname || 'Пользователь';
-  
-  if (user.created_at) {
-    const date = new Date(user.created_at);
-    const formattedDate = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-    document.getElementById('drawer-date').textContent = `С нами с ${formattedDate}`;
-  }
-  
-  const badge = document.getElementById('drawer-badge');
-  if (user.is_listener) badge.classList.remove('hidden');
-  else badge.classList.add('hidden');
-}
-
-// ==========================================
-// МОДАЛЬНЫЕ ОКНА
-// ==========================================
-const modalOverlay = document.getElementById('modal-overlay');
-const modalTitle = document.getElementById('modal-title');
-const modalBody = document.getElementById('modal-body');
-const modalActions = document.getElementById('modal-actions');
-const modalCloseBtn = document.getElementById('modal-close-btn');
-
-function openModal(title, bodyHTML, actionsHTML = '') {
-  modalTitle.textContent = title;
-  modalBody.innerHTML = bodyHTML;
-  modalActions.innerHTML = actionsHTML;
-  modalOverlay.classList.remove('hidden');
-  closeDrawer();
-}
-
-function closeModal() {
-  modalOverlay.classList.add('hidden');
-}
-
-modalCloseBtn?.addEventListener('click', closeModal);
-modalOverlay?.addEventListener('click', (e) => {
-  if (e.target === modalOverlay) closeModal();
-});
-
-document.querySelectorAll('.drawer-item').forEach(item => {
-  item.addEventListener('click', () => {
-    const type = item.dataset.modal;
-    const user = getCurrentUser() || {};
-    
-    if (type === 'profile') {
-      const realNick = user.nickname || 'Пользователь';
-      const date = user.created_at ? new Date(user.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Неизвестно';
+  // Кнопка "Войти" (форма логина)
+  const loginForm = $('login-form');
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nickInput = $('login-nick'), passInput = $('login-pass');
+      const nickname = nickInput ? nickInput.value.trim() : '';
+      const password = passInput ? passInput.value : '';
+      if (!nickname || !password) { alert('Заполни оба поля.'); return; }
       
-      openModal('Мой профиль', `
-        <div style="text-align: center; margin-bottom: 24px;">
-          <div id="modal-profile-avatar" class="avatar-large" style="margin: 0 auto 20px;"></div>
-          <h3 style="font-family: 'Cormorant Garamond', serif; font-size: 32px; font-weight: 600; text-align: center; margin-bottom: 8px;">${realNick}</h3>
-          ${user.is_listener ? '<span class="drawer-badge">Слушатель ✓</span>' : ''}
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 16px; font-size: 15px; text-align: center; color: var(--text-secondary);">
-          <div><strong style="color: var(--text-primary);">Возраст:</strong> ${user.age || '—'} лет</div>
-          <div><strong style="color: var(--text-primary);">Пол:</strong> ${user.gender || '—'}</div>
-          <div><strong style="color: var(--text-primary);">Дата регистрации:</strong> ${date}</div>
-        </div>
-      `, `<button class="btn-primary" onclick="document.getElementById('modal-overlay').classList.add('hidden')" style="max-width: 200px; margin: 0 auto;">Закрыть</button>`);
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nickname, password })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) {
+          alert(data.error || 'Неверные данные');
+          return;
+        }
+        
+        if (data.needVerification) {
+          // Показываем экран кода
+          window.__pendingEmail = data.email;
+          window.__existingAccount = true;
+          showScreen('verify-screen');
+          const veLabel = $('verify-email-label');
+          if (veLabel) veLabel.textContent = data.email;
+          const vh = $('verify-hint');
+          if (vh) vh.textContent = 'Код отправлен повторно для подтверждения.';
+          return;
+        }
+        
+        setToken(data.token);
+        currentUser = data.user;
+        updateUIWithUser(currentUser);
+        connectSocket();
+        showScreen('main-screen');
+      } catch (err) {
+        alert('Ошибка соединения: ' + err.message);
+      }
+    });
+  }
+
+  // Форма регистрации
+  const regForm = $('register-form');
+  if (regForm) {
+    regForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fields = {
+        nickname: $('reg-nick')?.value.trim(),
+        email: $('reg-email')?.value.trim(),
+        age: parseInt($('reg-age')?.value, 10),
+        gender: $('reg-gender')?.value,
+        password: $('reg-pass')?.value,
+        avatar_type: document.querySelector('.avatar-type-btn.active')?.dataset.type || 'auto',
+        avatar_bg_color: $('avatar-bg')?.value || '0',
+        avatar_content: $('avatar-content')?.value || ''
+      };
       
-      setTimeout(() => renderAvatar(user, 'modal-profile-avatar'), 50);
-    }
-    
-    else if (type === 'settings') {
-      openModal('Настройки', `
-        <div style="display: flex; flex-direction: column; gap: 20px; align-items: center;">
-          <p style="margin-bottom: 8px; font-weight: 500; color: var(--text-primary);">Тема оформления</p>
-          <div style="display: flex; gap: 12px; width: 100%;">
-            <button class="btn-secondary" style="flex: 1;" onclick="applyTheme('light')">Светлая</button>
-            <button class="btn-secondary" style="flex: 1;" onclick="applyTheme('dark')">Тёмная</button>
-          </div>
-          <hr class="divider" style="width: 100%;">
-          <p style="font-size: 14px; color: var(--text-muted); line-height: 1.6;">
-            Чтобы изменить аватар, никнейм или пароль, используй раздел «Мой профиль» в главном меню приложения.
-          </p>
-        </div>
-      `, `<button class="btn-danger" onclick="localStorage.removeItem('token'); localStorage.removeItem('currentUser'); window.location.reload();" style="max-width: 240px; margin: 0 auto;">Выйти из аккаунта</button>`);
-    }
-    
-    else if (type === 'donate') {
-      openModal('Поддержать проект', `
-        <h4>Спасибо, что ты здесь</h4>
-        <p>Приложение "Слушатель" бесплатно навсегда. Но если оно тебе помогло — ты можешь помочь ему жить дальше. Это не обязательно. Это просто благодарность.</p>
-        <div class="modal-actions-grid">
-          <button class="btn-primary">50 ₽</button>
-          <button class="btn-primary">100 ₽</button>
-          <button class="btn-primary">300 ₽</button>
-          <button class="btn-primary">500 ₽</button>
-        </div>
-        <p class="modal-small-text">Платёжный модуль появится позже. Пока что ты можешь просто сказать спасибо — этого достаточно 🤍</p>
-      `, `<button class="btn-secondary" onclick="document.getElementById('modal-overlay').classList.add('hidden')" style="max-width: 200px; margin: 0 auto;">Понятно</button>`);
-    }
-    
-    else if (type === 'rules') {
-      openModal('Правила и безопасность', `
-        <div style="display: flex; flex-direction: column; gap: 16px; text-align: center;">
-          <p>🌿 <strong>Не осуждай.</strong> Каждое чувство имеет право на существование.</p>
-          <p>👂 <strong>Не перебивай.</strong> Дай человеку выговориться полностью.</p>
-          <p>🚫 <strong>Не давай советов.</strong> Твоя задача — слышать, а не решать проблемы.</p>
-          <p>🔒 <strong>Конфиденциальность.</strong> Всё, что сказано здесь, остаётся здесь.</p>
-          <p>⚠️ <strong>Безопасность.</strong> Ты не психолог. При упоминании самоповреждения мягко предложи горячую линию.</p>
-        </div>
-      `, `<button class="btn-primary modal-sos-btn" onclick="window.open('tel:88002000122')">📞 Позвонить: 8-800-2000-122</button>`);
-    }
-    
-    // ТЕКСТ "О ПРОЕКТЕ" — ТОЧНО НА МЕСТЕ
-    else if (type === 'about') {
-      openModal('О проекте', `
-        <div style="text-align: left; line-height: 1.8; font-size: 15px;">
-          <p style="margin-bottom: 20px;">
-            <strong>«Слушатель»</strong> — это анонимное пространство, где подростки могут выговориться, а другие подростки — просто быть рядом и слушать.
-          </p>
-          <p style="margin-bottom: 20px;">
-            Идея родилась не в кабинете и не из учебника. Она родилась из понимания: в нашем Ленинском районе слишком много тех, кто остаётся один со своей болью. К психологу идти страшно — осудят. К родителям — не поймут. К друзьям — а вдруг растрепают. А телефон всегда под рукой.
-          </p>
-          <p style="margin-bottom: 24px;">
-            Здесь нет советов, нет оценок, нет осуждения. Здесь есть только человек, который прошёл короткий курс, чтобы научиться главному — слушать. Без перебивания. Без «всё будет хорошо». Без «а вот у меня было хуже». Просто быть рядом.
-          </p>
+      if (!fields.nickname || !fields.email || isNaN(fields.age) || !fields.gender || !fields.password) {
+        alert('Заполни все поля.');
+        return;
+      }
+      if (fields.password.length < 6) { alert('Пароль не короче 6 символов.'); return; }
+      if (fields.age < 11 || fields.age > 19) { alert('Возраст от 11 до 19 лет.'); return; }
+      
+      try {
+        const res = await fetch('/api/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(fields)
+        });
+        const data = await res.json();
+        
+        if (!res.ok) {
+          alert(data.error || 'Ошибка регистрации');
+          return;
+        }
+        
+        if (data.needVerification) {
+          window.__pendingEmail = data.email;
+          window.__existingAccount = false;
+          showScreen('verify-screen');
+          const veLabel = $('verify-email-label');
+          if (veLabel) veLabel.textContent = data.email;
           
-          <hr class="divider" style="margin: 28px 0;">
+          // Таймер жизни кода
+          let remaining = data.expiresIn || 900;
+          const lifeEl = $('verify-life');
+          const interval = setInterval(() => {
+            remaining--;
+            if (lifeEl) lifeEl.textContent = 'Код действует ещё ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0');
+            if (remaining <= 0) clearInterval(interval);
+          }, 1000);
           
-          <div style="text-align: center; margin-bottom: 24px;">
-            <p style="font-weight: 600; color: var(--text-primary); margin-bottom: 8px;">Автор проекта:</p>
-            <p style="margin-bottom: 4px;">Медведева Ульяна,</p>
-            <p style="margin-bottom: 4px;">ученица 9 класса,</p>
-            <p>Ленинский район, г. Новосибирск, 2026 год.</p>
-          </div>
-        </div>
-      `, `
-        <p style="font-size: 11px; color: var(--text-muted); line-height: 1.5; text-align: left; margin-bottom: 16px; padding: 12px; background-color: var(--bg-secondary); border-radius: var(--radius-sm);">
-          Приложение «Слушатель» создано как социальный подростковый проект и не является медицинской или психотерапевтической услугой. Оно не заменяет консультацию квалифицированного психолога, психотерапевта или врача. В случае острого кризисного состояния, угрозы жизни или здоровью — немедленно обратитесь за профессиональной помощью по телефону доверия: <strong>8-800-2000-122</strong> (бесплатно, круглосуточно, анонимно) или по единому номеру экстренных служб <strong>112</strong>.
-        </p>
-        <button class="btn-primary" onclick="document.getElementById('modal-overlay').classList.add('hidden')" style="max-width: 200px; margin: 0 auto;">Закрыть</button>
-      `);
-    }
-  });
-});
+          // Dev fallback
+          if (data.devCode) {
+            const devEl = $('verify-dev');
+            if (devEl) { devEl.textContent = 'Dev-код: ' + data.devCode; devEl.classList.remove('hidden'); }
+          }
+        }
+      } catch (err) {
+        alert('Ошибка сети: ' + err.message);
+      }
+    });
+  }
 
-// Инициализация всех модулей
-document.addEventListener('DOMContentLoaded', () => {
-  initAuth();
-  initAvatar();
-  initCourse();
-  initChat();
-  initProfile();
-});
-// ==========================================
-// PWA: SPLASH SCREEN
-// ==========================================
-window.addEventListener('load', () => {
-  const splash = document.getElementById('splash-screen');
-  // Минимум 1.5 секунды показа splash
-  setTimeout(() => {
-    splash.classList.add('fade-out');
-    setTimeout(() => splash.remove(), 600);
-  }, 1500);
-});
+  // Экран проверки кода
+  const verifySubmit = $('verify-submit');
+  if (verifySubmit) {
+    verifySubmit.addEventListener('click', async () => {
+      const cells = Array.from(document.querySelectorAll('.code-cell')).map(c => c.value.replace(/\D/g, '')).join('');
+      if (cells.length !== 6) { alert('Введи код из 6 цифр.'); return; }
+      
+      const email = window.__pendingEmail;
+      if (!email) { alert('Нет почты для подтверждения.'); return; }
+      
+      try {
+        const res = await fetch('/api/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code: cells })
+        });
+        const data = await res.json();
+        
+        if (!res.ok) {
+          alert(data.error || 'Код неверный или истёк.');
+          return;
+        }
+        
+        setToken(data.token);
+        currentUser = data.user;
+        updateUIWithUser(currentUser);
+        connectSocket();
+        showScreen('main-screen');
+      } catch (err) {
+        alert('Ошибка: ' + err.message);
+      }
+    });
+  }
 
-// ==========================================
-// PWA: РЕГИСТРАЦИЯ SERVICE WORKER
-// ==========================================
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/service-worker.js')
-      .then((reg) => console.log('✅ Service Worker зарегистрирован'))
-      .catch((err) => console.log('❌ Ошибка SW:', err));
+  const verifyResend = $('verify-resend');
+  if (verifyResend) {
+    verifyResend.addEventListener('click', async () => {
+      const email = window.__pendingEmail;
+      if (!email) return;
+      try {
+        const res = await fetch('/api/resend-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (res.ok) alert('Новый код отправлен!');
+        else alert(data.error || 'Не удалось отправить.');
+      } catch (e) { alert('Ошибка: ' + e.message); }
+    });
+  }
+
+  const verifyBack = $('verify-back');
+  if (verifyBack) {
+    verifyBack.addEventListener('click', () => {
+      showScreen('auth-screen');
+      const rf = $('register-form');
+      if (rf) rf.classList.remove('hidden');
+    });
+  }
+
+  // Кнопка выхода
+  const logoutBtn = $('logout-btn');
+  if (logoutBtn) logoutBtn.addEventListener('click', logout);
+
+  // Меню (бургер)
+  const drawerToggle = $('drawer-toggle');
+  const drawer = $('drawer');
+  const drawerOverlay = $('drawer-overlay');
+  const drawerClose = $('drawer-close-btn');
+  
+  function openDrawer() {
+    if (drawer) drawer.classList.remove('hidden');
+    if (drawerOverlay) drawerOverlay.classList.remove('hidden');
+  }
+  function closeDrawer() {
+    if (drawer) drawer.classList.add('hidden');
+    if (drawerOverlay) drawerOverlay.classList.add('hidden');
+  }
+  
+  if (drawerToggle) drawerToggle.addEventListener('click', openDrawer);
+  if (drawerClose) drawerClose.addEventListener('click', closeDrawer);
+  if (drawerOverlay) drawerOverlay.addEventListener('click', closeDrawer);
+  
+  // Пункты меню -> модалки
+  document.querySelectorAll('.drawer-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const modalType = item.dataset.modal;
+      closeDrawer();
+      if (modalType === 'profile') {
+        showScreen('profile-screen');
+      } else if (modalType === 'settings') {
+        showModal('Настройки', '<p>Тема оформления:</p><button id="theme-switch-modal" class="btn-secondary">Переключить</button>', [
+          { text: 'Закрыть', class: 'btn-text', action: closeModal }
+        ]);
+        setTimeout(() => {
+          const tsb = $('theme-switch-modal');
+          if (tsb) tsb.addEventListener('click', toggleTheme);
+        }, 50);
+      } else if (modalType === 'donate') {
+        showModal('Поддержать проект', '<p>Проект делается волонтёрами. Любая помощь важна.</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">' +
+          '<button class="btn-primary donate-amt" data-amt="50">50 ₽</button>' +
+          '<button class="btn-primary donate-amt" data-amt="100">100 ₽</button>' +
+          '<button class="btn-primary donate-amt" data-amt="300">300 ₽</button>' +
+          '<button class="btn-primary donate-amt" data-amt="500">500 ₽</button></div>' +
+          '<p style="font-size:12px;color:#8A8780;margin-top:10px;">Реквизиты появятся после согласования с модераторами проекта.</p>', [
+          { text: 'Закрыть', class: 'btn-text', action: closeModal }
+        ]);
+      } else if (modalType === 'rules') {
+        showModal('Правила безопасности', '<ul style="line-height:1.8;padding-left:20px;">' +
+          '<li>Никогда не передавай личные данные (телефон, адрес, школу).</li>' +
+          '<li>Если собеседник ведёт себя агрессивно или домогается — используй кнопку «Пожаловаться».</li>' +
+          '<li>При упоминании самоповреждения система автоматически предложит горячую линию.</li>' +
+          '<li>Мы не храним переписку дольше срока сессии.</li></ul>', [
+          { text: 'Закрыть', class: 'btn-text', action: closeModal }
+        ]);
+      } else if (modalType === 'about') {
+        showModal('О проекте', '<p>«Слушатель» — анонимное пространство для подростков 11–19 лет, где можно выговориться и быть услышанным.</p>' +
+          '<p style="margin-top:10px;">Проект создан как социальная инициатива. Мы не заменяем психологов и врачей.</p>' +
+          '<p style="margin-top:10px;"><b>Экстренная помощь:</b> 8-800-2000-122 (бесплатно, круглосуточно).</p>', [
+          { text: 'Закрыть', class: 'btn-text', action: closeModal }
+        ]);
+      }
+    });
   });
+
+  // Тема
+  const themeToggle = $('theme-toggle');
+  if (themeToggle) themeToggle.addEventListener('click', toggleTheme);
 }
 
-// ==========================================
-// PWA: КНОПКА УСТАНОВКИ ПРИЛОЖЕНИЯ
-// ==========================================
-let deferredPrompt;
-const installPromptEl = document.getElementById('install-prompt');
-const installBtn = document.getElementById('install-btn');
-const installDismiss = document.getElementById('install-dismiss');
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
-  
-  // Показываем кнопку установки, если пользователь ещё не отказался
-  if (!localStorage.getItem('install-dismissed')) {
-    installPromptEl.classList.remove('hidden');
-  }
-});
-
-installBtn?.addEventListener('click', async () => {
-  if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  const { outcome } = await deferredPrompt.userChoice;
-  console.log(`Пользователь ${outcome === 'accepted' ? 'установил' : 'отклонил'} приложение`);
-  deferredPrompt = null;
-  installPromptEl.classList.add('hidden');
-});
-
-installDismiss?.addEventListener('click', () => {
-  installPromptEl.classList.add('hidden');
-  localStorage.setItem('install-dismissed', 'true');
-});
-
-// ==========================================
-// ВИБРООТКЛИК (HAPTIC FEEDBACK)
-// ==========================================
-function vibrate(pattern = 10) {
-  if ('vibrate' in navigator) {
-    navigator.vibrate(pattern);
-  }
+function toggleTheme() {
+  const root = document.documentElement;
+  const isDark = root.getAttribute('data-theme') === 'dark';
+  root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  localStorage.setItem('slushatel_theme', isDark ? 'light' : 'dark');
 }
 
-// Добавляем вибрацию ко всем кнопкам
-document.addEventListener('click', (e) => {
-  const btn = e.target.closest('button');
-  if (btn) vibrate(8);
-});
+// ---------- Главный вход ----------
+document.addEventListener('DOMContentLoaded', async () => {
+  // Применяем тему
+  const savedTheme = localStorage.getItem('slushatel_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', savedTheme);
 
-// ==========================================
-// PWA: ОБРАБОТКА ДЕЙСТВИЙ ИЗ ШОРТКАТОВ
-// ==========================================
-window.addEventListener('DOMContentLoaded', () => {
-  const urlParams = new URLSearchParams(window.location.search);
-  const action = urlParams.get('action');
+  // Пробуем войти по токену
+  const loggedIn = await loadProfile();
   
-  if (action === 'find' && getCurrentUser()) {
+  if (loggedIn) {
+    connectSocket();
     showScreen('main-screen');
-    setTimeout(() => {
-      document.getElementById('find-listener')?.scrollIntoView({ behavior: 'smooth' });
-    }, 500);
+  } else {
+    showScreen('auth-screen');
   }
-});
-/* ==========================================
-   НИКНЕЙМ ВМЕСТО СЛОВА «НИКНЕЙМ»
-   ========================================== */
-function applyUserNick() {
-  const u = getCurrentUser();
-  const nick = u && u.nickname ? u.nickname : '';
-  if (!nick) return;
 
-  const drawerNick = document.getElementById('drawer-nick');
-  if (drawerNick) drawerNick.textContent = nick;
+  // Привязываем формы ПОСЛЕ загрузки DOM
+  bindForms();
 
-  const headerNick = document.getElementById('user-nick-header');
-  if (headerNick) headerNick.textContent = nick;
-}
+  // Инициализация других модулей
+  if (initAuth) initAuth();
+  if (initAvatar) initAvatar();
+  if (initListener) initListener();
+  if (initChat) initChat();
 
-document.addEventListener('DOMContentLoaded', applyUserNick);
-window.addEventListener('load', applyUserNick);
-window.addEventListener('slushatel:ready', applyUserNick);
+  // Удаляем splash
+  const splash = $('splash-screen');
+  if (splash) setTimeout(() => splash.style.display = 'none', 800);
+});
 
-// Обновляем ник в момент открытия меню и входа в профиль
-['drawer-toggle', 'open-profile'].forEach((id) => {
-  const el = document.getElementById(id);
-  if (el) el.addEventListener('click', applyUserNick);
-});
-/* ===== При каждом (пере)подключении сообщаем серверу, кто мы ===== */
-socket.on('connect', () => {
-  const u = getCurrentUser();
-  if (u && u.id) socket.emit('user-online', u.id);
-});
-/* ===== Ссылка «Забыл пароль?» под формой входа ===== */
-document.addEventListener('DOMContentLoaded', () => {
-  const lf = document.getElementById('login-form');
-  if (lf && !document.getElementById('forgot-password-link')) {
-    const p = document.createElement('p');
-    p.id = 'forgot-password-link';
-    p.className = 'toggle-auth';
-    p.style.marginTop = '14px';
-    p.innerHTML = '<a href="/tools/forgot.html" style="color:var(--accent-primary);text-decoration:underline;text-underline-offset:4px;">Забыл пароль?</a>';
-    lf.appendChild(p);
-  }
-});
+// Экспорт для использования в других файлах
+export { socket, currentUser, token };
