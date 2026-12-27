@@ -991,3 +991,25 @@ ensureSchema().then(reloadMail).catch((e) => console.error('[schema]', (e && e.s
 });
 server.on('error', (e) => console.error('[server]', (e && e.stack) || e));
 process.on('SIGTERM', () => { io.close(); server.close(() => process.exit(0)); });
+/* ===== Resend с собственным доменом ===== */
+sendResend = async function (to, subject, html, text) {
+  const freeMail = /@(gmail|googlemail|mail|list|bk|inbox|yandex|ya|rambler)\./i;
+  const ownDomain = mail.from && !freeMail.test(mail.from);
+  const sender = ownDomain ? mail.from : 'onboarding@resend.dev';
+  const body = { from: mail.fromName + ' <' + sender + '>', to: [to], subject, html, text };
+  if (mail.from && mail.from !== sender && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.from)) body.reply_to = [mail.from];
+  const r = await withTimeout(fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + mail.resend, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }), 20000);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    let m = j.message || ('HTTP ' + r.status);
+    if (/api key/i.test(m)) m = 'Resend не принял API-ключ. Создай новый и скопируй целиком.';
+    if (/testing emails|own email/i.test(m)) m = 'Домен ещё не подтверждён в Resend. Подожди DNS и нажми Verify.';
+    if (/domain|not verified|verify/i.test(m)) m = 'Домен не подтверждён в Resend. Проверь DNS-записи.';
+    throw new Error('Resend: ' + m);
+  }
+  return { provider: 'resend', id: j.id, sender };
+};
