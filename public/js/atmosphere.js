@@ -1,4 +1,4 @@
-/* Слушатель · атмосфера: звук леса, параллакс, появления, отклики */
+/* Слушатель · атмосфера: прохладный лес, плавный параллакс, мягкие отклики */
 (function () {
   'use strict';
   var ctx = null, master = null, windGain = null;
@@ -17,21 +17,21 @@
     var len = ctx.sampleRate * 4, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0), last = 0;
     for (var i = 0; i < len; i++) { var w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
     var src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
-    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.6;
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400; lp.Q.value = 0.6;
     windGain = ctx.createGain(); windGain.gain.value = 0.12;
-    var lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
+    var lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
     var lfoG = ctx.createGain(); lfoG.gain.value = 0.05;
     lfo.connect(lfoG); lfoG.connect(windGain.gain); lfo.start();
     src.connect(lp); lp.connect(windGain); windGain.connect(master); src.start();
     var src2 = ctx.createBufferSource(); src2.buffer = buf; src2.loop = true; src2.playbackRate.value = 1.7;
-    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.2;
-    var g2 = ctx.createGain(); g2.gain.value = 0.014;
+    var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 1.2;
+    var g2 = ctx.createGain(); g2.gain.value = 0.013;
     src2.connect(bp); bp.connect(g2); g2.connect(master); src2.start();
   }
   function resume() { ensure(); if (ctx && ctx.state === 'suspended') ctx.resume(); }
   function setEnabled(on) {
     enabled = on; localStorage.setItem('slushatel_sound', on ? 'on' : 'off');
-    if (ctx && master) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.linearRampToValueAtTime(on ? 0.5 : 0, ctx.currentTime + 0.4); }
+    if (ctx && master) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.linearRampToValueAtTime(on ? 0.5 : 0, ctx.currentTime + 0.6); }
     paint();
   }
   function paint() {
@@ -49,32 +49,45 @@
     var f = kind === 'send' ? 660 : kind === 'receive' ? 520 : kind === 'success' ? 784 : 440;
     function note(freq, at, dur, vol) {
       var o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(freq * 1.4, at + 0.12);
-      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.type = 'sine'; o.frequency.setValueAtTime(freq, at); o.frequency.exponentialRampToValueAtTime(freq * 1.35, at + 0.16);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
       o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + 0.05);
     }
-    note(f, t, 0.5, 0.1);
-    if (kind === 'success') note(f * 1.5, t + 0.14, 0.6, 0.08);
+    note(f, t, 0.6, 0.09);
+    if (kind === 'success') note(f * 1.5, t + 0.16, 0.7, 0.07);
   }
-  function swell(on) { if (ctx && windGain) { windGain.gain.cancelScheduledValues(ctx.currentTime); windGain.gain.linearRampToValueAtTime(on ? 0.2 : 0.12, ctx.currentTime + 1.2); } }
+  function swell(on) { if (ctx && windGain) { windGain.gain.cancelScheduledValues(ctx.currentTime); windGain.gain.linearRampToValueAtTime(on ? 0.2 : 0.12, ctx.currentTime + 1.6); } }
 
-  var px = 0, py = 0, raf = null;
+  /* плавный (демпфированный) параллакс: курсор + скролл */
+  var tx = 0, ty = 0, tsy = 0, cx = 0, cy = 0, csy = 0, loopOn = false;
+  function tick() {
+    cx += (tx - cx) * 0.055; cy += (ty - cy) * 0.055; csy += (tsy - csy) * 0.07;
+    var r = document.documentElement.style;
+    r.setProperty('--px', cx.toFixed(4)); r.setProperty('--py', cy.toFixed(4)); r.setProperty('--sy', csy.toFixed(4));
+    if (Math.abs(tx - cx) > 0.0005 || Math.abs(ty - cy) > 0.0005 || Math.abs(tsy - csy) > 0.0005) requestAnimationFrame(tick);
+    else loopOn = false;
+  }
+  function kick() { if (!loopOn) { loopOn = true; requestAnimationFrame(tick); } }
   function parallax() {
     window.addEventListener('pointermove', function (e) {
-      px = (e.clientX / window.innerWidth - 0.5) * 2; py = (e.clientY / window.innerHeight - 0.5) * 2;
-      if (!raf) raf = requestAnimationFrame(function () { raf = null; document.documentElement.style.setProperty('--px', px.toFixed(3)); document.documentElement.style.setProperty('--py', py.toFixed(3)); });
+      tx = (e.clientX / window.innerWidth - 0.5) * 2; ty = (e.clientY / window.innerHeight - 0.5) * 2; kick();
+    }, { passive: true });
+    window.addEventListener('scroll', function () {
+      var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      tsy = Math.min(1, Math.max(0, window.scrollY / max)); kick();
     }, { passive: true });
   }
   function reveal() {
-    if (!('IntersectionObserver' in window)) { document.querySelectorAll('[data-reveal]').forEach(function (el) { el.classList.add('in'); }); return; }
-    var io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }); }, { threshold: 0.12 });
-    document.querySelectorAll('[data-reveal]').forEach(function (el) { io.observe(el); });
+    var els = document.querySelectorAll('[data-reveal]');
+    if (!('IntersectionObserver' in window)) { els.forEach(function (el) { el.classList.add('in'); }); return; }
+    var io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }); }, { threshold: 0.1, rootMargin: '0px 0px -6% 0px' });
+    els.forEach(function (el) { io.observe(el); });
   }
   function countUp(el, to) {
     var from = parseInt(el.textContent, 10) || 0;
     if (from === to) { el.textContent = to; return; }
-    var t0 = performance.now(), dur = 900;
-    (function step(t) { var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = Math.round(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); })(t0);
+    var t0 = performance.now(), dur = 1200;
+    (function step(t) { var p = Math.min(1, (t - t0) / dur); var e = p === 1 ? 1 : 1 - Math.pow(2, -10 * p); el.textContent = Math.round(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); })(t0);
   }
   function ripple() {
     document.addEventListener('pointerdown', function (e) {
@@ -83,7 +96,7 @@
       var size = Math.max(r.width, r.height);
       s.className = 'ripple'; s.style.width = s.style.height = size + 'px';
       s.style.left = (e.clientX - r.left - size / 2) + 'px'; s.style.top = (e.clientY - r.top - size / 2) + 'px';
-      b.appendChild(s); setTimeout(function () { s.remove(); }, 650);
+      b.appendChild(s); setTimeout(function () { s.remove(); }, 850);
     });
   }
   function trap(el) {
