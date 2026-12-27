@@ -161,6 +161,11 @@ body[data-theme="dark"] .dial .track{stroke:rgba(226,232,226,.14)}
 .avatar::before{content:"";position:absolute;width:60%;height:30%;top:10%;left:14%;border-radius:999px;background:rgba(244,248,244,.22);transform:rotate(-18deg);filter:blur(3px)}
 .avatar span{position:relative;z-index:1}
 .av-lg{width:84px;height:84px;font-size:36px;margin:0 auto 12px}
+.qr-wrap{display:grid;place-items:center;margin-top:6px}
+.qr-card{background:#fff;padding:14px;border-radius:24px;box-shadow:0 14px 34px rgba(12,16,13,.25),inset 0 1px 0 rgba(255,255,255,.8);display:inline-block;transition:transform var(--t) var(--ease-pop)}
+.qr-card:hover{transform:scale(1.03)}
+.qr-card img,.qr-card canvas{display:block;border-radius:10px}
+.qr-link{margin-top:10px;font-size:12px;color:var(--text-muted);word-break:break-all;font-weight:400;text-align:center}
 .drawer-overlay{position:fixed;inset:0;background:rgba(8,12,9,.45);backdrop-filter:blur(3px);z-index:40;opacity:0;pointer-events:none;transition:opacity var(--t) var(--ease-io)}
 .drawer-overlay.open{opacity:1;pointer-events:auto}
 .drawer{position:fixed;top:0;left:0;bottom:0;width:min(340px,88vw);z-index:41;transform:translateX(-105%);transition:transform .6s var(--ease);background:linear-gradient(180deg,var(--glass-bg-strong),var(--glass-bg));backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border-right:1px solid var(--glass-border);box-shadow:var(--glass-shadow);padding:26px 20px;display:flex;flex-direction:column;overflow-y:auto}
@@ -370,6 +375,7 @@ body[data-theme="dark"] .b-track{stroke:rgba(226,232,226,.14)}
   </div>
   <nav>
     <button data-act="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Мой профиль</button>
+    <button data-act="qr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3z"/><path d="M21 14v1M21 19v2h-2M14 21h1"/></svg>QR-код приложения</button>
     <button data-act="donate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>Поддержать проект</button>
     <button data-act="rules"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Правила безопасности</button>
     <button data-act="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>О проекте</button>
@@ -433,6 +439,7 @@ body[data-theme="dark"] .b-track{stroke:rgba(226,232,226,.14)}
 <div class="toast" id="toast"></div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="/js/atmosphere.js"></script>
 <script>
 (function(){
@@ -440,6 +447,7 @@ body[data-theme="dark"] .b-track{stroke:rgba(226,232,226,.14)}
 var token=localStorage.getItem('slushatel_token');
 if(!token){location.href='/';return;}
 var $=function(id){return document.getElementById(id);};
+var APP_URL=location.origin;
 var user=null,socket=null,session=null,paused=false,sessionStart=0,sessionMsgs=0,pendingTopic=null;
 var PALETTE=['#D9D3CC','#B6ADA5','#7B7167','#5E6E5E','#8B9A8B'];
 var stats=load();
@@ -597,6 +605,30 @@ function closeModal(){$('modal-overlay').classList.remove('open');syncLock();if(
 $('modal-x').addEventListener('click',closeModal);
 $('modal-overlay').addEventListener('click',function(e){if(e.target===this)closeModal();});
 $('modal-overlay').addEventListener('atmo-escape',closeModal);
+/* QR */
+function copyLink(){
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(APP_URL).then(function(){toast('Ссылка скопирована 🌿');},function(){toast(APP_URL);});}
+ else{toast(APP_URL);}
+}
+function qrModal(){
+ modal('Поделиться «Слушателем»',
+  '<div class="qr-wrap"><div id="qr-box" class="qr-card"></div></div>'+
+  '<p style="margin-top:14px">Наведи камеру телефона на код — приложение откроется в браузере и предложит добавиться на главный экран.</p>'+
+  '<p class="qr-link" id="qr-link"></p>',
+  [{text:'Скопировать ссылку',cls:'btn-ghost',fn:copyLink,keep:true},
+   {text:'Закрыть',cls:'btn-primary'}]);
+ setTimeout(function(){
+  var box=$('qr-box');if(!box)return;
+  box.innerHTML='';
+  if(window.QRCode){
+   new QRCode(box,{text:APP_URL,width:200,height:200,colorDark:'#1F2B24',colorLight:'#FFFFFF',correctLevel:QRCode.CorrectLevel.M});
+  }else{
+   box.style.padding='0';box.style.background='transparent';box.style.boxShadow='none';
+   box.innerHTML='<p style="font-size:12px;color:var(--text-muted)">Не удалось построить код офлайн.<br>Ссылка для перехода — ниже.</p>';
+  }
+  var l=$('qr-link');if(l)l.textContent=APP_URL.replace(/^https?:\/\//,'');
+ },0);
+}
 /* drawer */
 function openDrawer(){$('drawer').classList.add('open');$('drawer-overlay').classList.add('open');syncLock();}
 function closeDrawer(){$('drawer').classList.remove('open');$('drawer-overlay').classList.remove('open');syncLock();}
@@ -604,6 +636,7 @@ $('menu-btn').addEventListener('click',openDrawer);
 $('drawer-overlay').addEventListener('click',closeDrawer);
 document.querySelectorAll('.drawer nav button').forEach(function(b){b.addEventListener('click',function(){closeDrawer();var act=b.dataset.act;
  if(act==='profile')profileModal();
+ else if(act==='qr')qrModal();
  else if(act==='donate')modal('Поддержать проект','<p>«Слушатель» — волонтёрский проект. Поддержка помогает держать пространство бесплатным и безопасным.</p><p style="margin-top:10px">Реквизиты появятся после согласования с командой. Спасибо, что ты рядом 💚</p>',[{text:'Закрыть',cls:'btn-primary'}]);
  else if(act==='rules')modal('Правила безопасности','<ul><li>Не передавай личные данные: телефон, адрес, школу.</li><li>При агрессии или домогательствах — кнопка «Пожаловаться».</li><li>При упоминании самоповреждения система предложит горячую линию.</li><li>Будь добр: здесь каждый пришёл выдохнуть.</li></ul>',[{text:'Закрыть',cls:'btn-primary'}]);
  else if(act==='about')modal('О проекте','<p>«Слушатель» — анонимное пространство для подростков 11–19 лет, где можно выговориться и быть услышанным.</p><p style="margin-top:10px">Мы не заменяем психологов и врачей.</p><p style="margin-top:10px"><b>Экстренная помощь:</b> 8-800-2000-122 — бесплатно, круглосуточно, анонимно. Экстренные службы — 112.</p>',[{text:'Закрыть',cls:'btn-primary'}]);
@@ -686,7 +719,7 @@ function startChat(id,role,partnerId){
  session={id:id,role:role,partnerId:partnerId};sessionStart=Date.now();sessionMsgs=0;
  $('msgs').innerHTML='';$('chat-who').textContent='Собеседник';$('chat').classList.add('open');syncLock();
  $('sos-btn').classList.toggle('hidden',!(user.age<=14));
- addMsg('system','Разговор начался. Будь добр — здесь тебя услышают.',new Date().toISOString());
+ addMsg('system','Разговор начался. Будь добр — здесь тебя услышат.',new Date().toISOString());
  if(role==='storyteller'&&pendingTopic){
   addMsg('system','Тема разговора: '+pendingTopic.e+' '+pendingTopic.n,new Date().toISOString());
   var txt='Хочу поговорить о: '+pendingTopic.n+'.';
